@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'qr_scan_page.dart'; // 스캐너 화면
 
 class HomeTab extends StatelessWidget {
   const HomeTab({super.key});
@@ -26,22 +27,37 @@ class HomeTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ✅ QR출석 + 시간표 카드
+              // QR출석 + 시간표 카드
               Row(
                 children: [
-                  // QR출석 버튼 (클릭 가능 + 리플 효과)
+                  // ✅ QR출석 버튼 (클릭 가능 + 리플 효과)
                   Material(
                     color: const Color(0xFF1565C0),
                     borderRadius: BorderRadius.circular(18),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(18),
-                      onTap: () {
-                        // TODO: QR출석 기능 연결
+                      onTap: () async {
+                        // 스캐너 페이지로 이동해서 결과 대기
+                        final result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const QrScanPage()),
+                        );
+
+                        // 화면이 살아있고, 문자열 결과가 있을 때만 표시
+                        if (!context.mounted) return;
+                        if (result is String && result.isNotEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('스캔됨: $result'),
+                              duration: const Duration(seconds: 3),
+                            ),
+                          );
+                        }
                       },
-                      child: SizedBox(
+                      child: const SizedBox(
                         width: 90,
                         height: 90,
-                        child: const Center(
+                        child: Center(
                           child: Text(
                             'QR\n출석',
                             textAlign: TextAlign.center,
@@ -57,11 +73,14 @@ class HomeTab extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 14),
+
                   // 시간표 카드
                   Expanded(
                     child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF3F4F6),
                         borderRadius: BorderRadius.circular(18),
@@ -73,7 +92,8 @@ class HomeTab extends StatelessWidget {
                             children: [
                               Text('홍길동', style: TextStyle(fontSize: 15)),
                               Spacer(),
-                              Text('13:35 ~ 17:15', style: TextStyle(fontSize: 15)),
+                              Text('13:35 ~ 17:15',
+                                  style: TextStyle(fontSize: 15)),
                             ],
                           ),
                           SizedBox(height: 2),
@@ -128,7 +148,8 @@ class HomeTab extends StatelessWidget {
                                 TextSpan(
                                   text: '마파두부덮밥\n',
                                   style: TextStyle(
-                                      fontWeight: FontWeight.w700, fontSize: 16),
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 16),
                                 ),
                                 TextSpan(text: '계란파국\n'),
                                 TextSpan(text: '탕수육&후르츠소스\n'),
@@ -153,8 +174,11 @@ class HomeTab extends StatelessWidget {
                           width: 90,
                           height: 90,
                           color: Colors.grey.shade200,
-                          child: const Icon(Icons.restaurant,
-                              size: 32, color: Colors.grey),
+                          child: const Icon(
+                            Icons.restaurant,
+                            size: 32,
+                            color: Colors.grey,
+                          ),
                         ),
                       ),
                     ),
@@ -163,7 +187,7 @@ class HomeTab extends StatelessWidget {
               ),
               const SizedBox(height: 18),
 
-              // ✅ 메뉴 그리드 (Material + InkWell → 리플 효과 적용)
+              // 메뉴 그리드 (리플 효과)
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -181,7 +205,7 @@ class HomeTab extends StatelessWidget {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
                       onTap: () {
-                        // TODO: 각 메뉴 동작 연결
+                        //각 메뉴 동작 연결
                       },
                       child: Container(
                         decoration: BoxDecoration(
@@ -216,3 +240,4 @@ class HomeTab extends StatelessWidget {
     );
   }
 }
+

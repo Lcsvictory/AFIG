@@ -59,89 +59,157 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.of(context).size.width > 480 ? 48.0 : 24.0;
+    final media = MediaQuery.of(context);
+    final width = media.size.width;
+    final height = media.size.height;
+    final basePadding = width > 480 ? 48.0 : 24.0;
+
+    const designHeight = 860.0;
+    const designWidth  = 412.0;
 
     return Scaffold(
-      body: Stack(
-        children: [
-          // 올포인공 + 로고 + 회색선 + 학교명 (상단 고정)
-          Positioned(
-            left: 30,
-            right: 0,
-            top: 190, // 원하는 위치로 조정
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: _LogoAndTitleSection(),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final safeTop = media.padding.top;
+          final viewInsets = media.viewInsets.bottom;
+          final usableHeight = constraints.maxHeight - safeTop - viewInsets;
+
+          final scaleH = (usableHeight / designHeight).clamp(0.78, 1.20);
+          final rawTopSpacing = (155.0 * scaleH).clamp(70.0, 190.0);
+          final rawGapSpacing = (68.0 * scaleH).clamp(40.0, 120.0);
+
+          var topSpacing = (rawTopSpacing - 14).clamp(50.0, 170.0);
+          var gapSpacing = rawGapSpacing;
+
+          // 비율 기반 이동: 로고 블록만 위로 (topSpacing 일부를 shift로 전환)
+          final shift = topSpacing * 0.30; // 30%만 위로 (필요시 0.2~0.4로 조정)
+          topSpacing -= shift;
+          gapSpacing += shift;
+
+          // 위쪽으로 약간 올리기 (비율 기반 줄임)
+          // final topSpacing = (rawTopSpacing - 14).clamp(50.0, 170.0);
+          // 로고/텍스트 블록 오른쪽 살짝 이동 (폭 비율 기반)
+          final horizontalShift = (width * 0.02).clamp(6.0, 18.0);
+
+          final logoSection = ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+             padding: EdgeInsets.only(left: horizontalShift),
+              child: _LogoAndTitleSection(
+                scale: ((width / designWidth).clamp(0.85, 1.15) *
+                        (height / designHeight).clamp(0.85, 1.10))
+                    .clamp(0.85, 1.15),
+              ),
+            ),
+          );
+
+          final formCard = ConstrainedBox(
+           constraints: const BoxConstraints(maxWidth: 320), // 조금 더 좁게
+            child: Padding(
+             padding: EdgeInsets.symmetric(
+               horizontal: (basePadding * 0.8).clamp(16.0, 32.0),
+               vertical: basePadding,
+             ),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _idController,
+                      decoration: const InputDecoration(
+                        labelText: '아이디',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (v) => (v == null || v.isEmpty) ? '아이디를 입력하세요' : null,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _pwdController,
+                      obscureText: _obscure,
+                      decoration: InputDecoration(
+                        labelText: '비밀번호',
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                      ),
+                      validator: (v) => (v == null || v.isEmpty) ? '비밀번호를 입력하세요' : null,
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {},
+                        child: const Text('비밀번호 재설정'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: _onLogin,
+                        child: const Text('로그인'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
-          // 로그인 카드 (아래쪽에 분리)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 350,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 350, // 기존 420 → 320, 가로폭을 더 좁게
-                ),
-                child: Padding(
-                  padding: EdgeInsets.all(padding),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextFormField(
-                          controller: _idController,
-                          decoration: const InputDecoration(
-                            labelText: '아이디',
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (v) => (v == null || v.isEmpty) ? '아이디를 입력하세요' : null,
-                        ),
-                        const SizedBox(height: 16),
-                        TextFormField(
-                          controller: _pwdController,
-                          obscureText: _obscure,
-                          decoration: InputDecoration(
-                            labelText: '비밀번호',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
-                              onPressed: () => setState(() => _obscure = !_obscure),
-                            ),
-                          ),
-                          validator: (v) => (v == null || v.isEmpty) ? '비밀번호를 입력하세요' : null,
-                        ),
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: () {},
-                            child: const Text('비밀번호 재설정'),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 48,
-                          child: FilledButton(
-                            onPressed: _onLogin,
-                            child: const Text('로그인'),
-                          ),
-                        ),
-                      ],
+          );
+
+          // 넓은 화면(태블릿/가로) – 좌우 배치
+          if (constraints.maxWidth >= 820) {
+            final sideGap = (constraints.maxWidth * 0.06).clamp(60.0, 160.0);
+            return Padding(
+              padding: EdgeInsets.only(
+                top: (usableHeight * 0.10).clamp(40.0, 140.0) + safeTop - 10, // 살짝 위로
+                bottom: viewInsets,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: Padding(
+                        padding: EdgeInsets.only(right: sideGap / 2, left: horizontalShift),
+                        child: logoSection,
+                      ),
                     ),
                   ),
-                ),
+                  SizedBox(width: sideGap),
+                  Flexible(
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: formCard,
+                    ),
+                  ),
+                ],
               ),
+            );
+          }
+
+          // 일반(모바일 세로) – 세로 스크롤 방식
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(
+              top: safeTop,
+              bottom: 24 + viewInsets,
             ),
-          ),
-        ],
+            child: Column(
+              children: [
+                SizedBox(height: topSpacing),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: basePadding),
+                  child: logoSection,
+                ),
+                SizedBox(height: gapSpacing),
+                Center(child: formCard),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -168,55 +236,57 @@ class _HomeScreenState extends State<HomeScreen> {
         elevation: 0,
         toolbarHeight: 64,
         titleSpacing: 0,
-        title: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const SizedBox(width: 12),
-            ClipOval(
-              child: Image.asset(
-                'assets/inha_logo.png',
-                width: 36,
-                height: 36,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
+        title: Padding(
+          padding: const EdgeInsets.only(left: 32), // ← 오른쪽으로 이동
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              ClipOval(
+                child: Image.asset(
+                  'assets/inha_logo.png',
                   width: 36,
                   height: 36,
-                  color: Colors.grey.shade200,
-                  child: const Icon(Icons.school, size: 22, color: Colors.grey),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            RichText(
-              text: const TextSpan(
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.black,
-                  letterSpacing: 0,
-                ),
-                children: [
-                  TextSpan(text: 'ALL for '),
-                  TextSpan(
-                    text: '인공',
-                    style: TextStyle(color: Color(0xFF1565C0)),
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    width: 36,
+                    height: 36,
+                    color: Colors.grey.shade200,
+                    child: const Icon(Icons.school, size: 22, color: Colors.grey),
                   ),
-                ],
+                ),
               ),
-            ),
-            const Spacer(),
-            IconButton(
-              icon: const Icon(Icons.search, color: Colors.black87, size: 26),
-              onPressed: () {},
-              splashRadius: 22,
-            ),
-            IconButton(
-              icon: const Icon(Icons.person_outline, color: Colors.black87, size: 26),
-              onPressed: () {},
-              splashRadius: 22,
-            ),
-            const SizedBox(width: 6),
-          ],
+              const SizedBox(width: 8),
+              RichText(
+                text: const TextSpan(
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.black,
+                    letterSpacing: 0,
+                  ),
+                  children: [
+                    TextSpan(text: 'ALL for '),
+                    TextSpan(
+                      text: '인공',
+                      style: TextStyle(color: Color(0xFF1565C0)),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.search, color: Colors.black87, size: 26),
+                onPressed: () {},
+                splashRadius: 22,
+              ),
+              IconButton(
+                icon: const Icon(Icons.person_outline, color: Colors.black87, size: 26),
+                onPressed: () {},
+                splashRadius: 22,
+              ),
+              const SizedBox(width: 6),
+            ],
+          ),
         ),
         centerTitle: false,
       ),
@@ -248,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
         onTap: (idx) {
-          // TODO: 페이지 이동 구현
+          // 페이지 이동 구현
         },
       ),
     );
@@ -285,25 +355,7 @@ class _AllForInGongText extends StatelessWidget {
   }
 }
 
-class _GrayDivider extends StatelessWidget {
-  const _GrayDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: FractionallySizedBox(
-        widthFactor: 0.74, // 0.67 → 0.72, 오른쪽으로 살짝 더 길게
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 2),
-          height: 1,
-          color: Color(0xFFBDBDBD),
-        ),
-      ),
-    );
-  }
-}
-
+// (Removed unused _GrayDivider widget – it was never referenced)
 class _InhaCollegeText extends StatelessWidget {
   const _InhaCollegeText();
 
@@ -324,42 +376,54 @@ class _InhaCollegeText extends StatelessWidget {
 }
 
 class _LogoAndTitleSection extends StatelessWidget {
-  const _LogoAndTitleSection();
+  const _LogoAndTitleSection({this.scale = 1.0});
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
-    return Transform.translate(
-      offset: const Offset(0, -50),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Transform.translate(
-            offset: const Offset(8, 10),
-            child: ClipOval(
-              child: Image.asset(
-                'assets/inha_logo.png',
-                width: 80,
-                height: 80,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => FlutterLogo(size: 48),
+    final width = MediaQuery.of(context).size.width;
+    final logoSize = (80.0 * scale).clamp(80.0, 90.0);
+    final gap = (width * 0).clamp(10.0, 22.0);
+    final dividerWidthFactor =
+        width < 360 ? 0.83 : width < 420 ? 0.85 : width < 480 ? 0.87 : 0.89;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+       Padding( // 로고만 살짝 오른쪽 이동
+         padding: const EdgeInsets.only(left: 8),
+         child: ClipOval(
+           child: Image.asset(
+             'assets/inha_logo.png',
+             width: logoSize,
+             height: logoSize,
+             fit: BoxFit.cover,
+             errorBuilder: (_, __, ___) => FlutterLogo(size: logoSize * 0.6),
+           ),
+         ),
+       ),
+        SizedBox(width: gap),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _AllForInGongText(),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: dividerWidthFactor,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    height: 1,
+                    color: const Color(0xFFBDBDBD),
+                  ),
+                ),
               ),
-            ),
+              const _InhaCollegeText(),
+            ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                SizedBox(height: 8),
-                _AllForInGongText(),
-                _GrayDivider(),
-                _InhaCollegeText(),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
