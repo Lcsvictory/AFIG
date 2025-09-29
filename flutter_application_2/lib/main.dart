@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'home_tab.dart'; // 메인화면 분리
+import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
+import 'package:http/http.dart' as http; // HTTP 통신
 
 void main() {
   runApp(const InhatcAttendanceApp());
@@ -42,6 +44,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _pwdController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _obscure = true;
+  bool _isLoading = false; // 로딩 상태를 관리할 변수
 
   @override
   void dispose() {
@@ -50,15 +53,89 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _onLogin() {
-    // 프론트엔드 시연용: 검증 없이 바로 홈으로 이동
-    if (_formKey.currentState?.validate() ?? false) {
-      Navigator.of(context).pushReplacementNamed('/home');
+  // 백엔드 서버와 통신하는 로그인 함수
+  Future<void> _onLogin() async {
+    // 폼 유효성 검사
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    // 로딩 상태 시작
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
+
+    // 백엔드 서버 주소 (실제 운영 서버 주소로 변경해야 합니다)
+    const String serverUrl = 'http://lcsvictory.cloud/login'; // 예: 로컬 테스트 서버 주소
+
+    try {
+      // 서버에 POST 요청 보내기
+      final response = await http.post(
+        Uri.parse(serverUrl),
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8',
+        },
+        body: jsonEncode({
+          'username': _idController.text, // 서버에서 받는 key가 'studentId'인 경우
+          'password': _pwdController.text,
+        }),
+      ).timeout(const Duration(seconds: 10)); // 10초 타임아웃 설정
+      // 응답 상태 코드 확인
+      if (response.statusCode == 200) {
+        final responseBody = jsonDecode(utf8.decode(response.bodyBytes)); // UTF-8로 디코딩
+        final String? token = responseBody['token']; // 서버 응답에서 'token' 키로 JWT를 가져옴
+
+        if (token != null && mounted) {
+          // 토큰을 안전하게 로컬 저장소에 저장
+
+          // 로그인 성공 후 홈 화면으로 이동
+          Navigator.of(context).pushReplacementNamed('/home');
+        } else {
+          _showErrorDialog('로그인에 실패했습니다: 서버로부터 유효한 응답을 받지 못했습니다.');
+        }
+      } else {
+        // 로그인 실패 (예: 401 Unauthorized)
+        final errorBody = jsonDecode(utf8.decode(response.bodyBytes));
+        final errorMessage = errorBody['message'] ?? '아이디 또는 비밀번호가 올바르지 않습니다.';
+        _showErrorDialog(errorMessage);
+      }
+    } catch (e) {
+      // 네트워크 오류, 타임아웃 등 예외 발생 시
+      _showErrorDialog('로그인 중 오류가 발생했습니다. 네트워크 연결을 확인해주세요.\n\n오류: ${e.runtimeType}');
+    } finally {
+      // 요청 완료 후 로딩 상태 해제
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  // 사용자에게 에러를 보여주는 다이얼로그 함수
+  void _showErrorDialog(String message) {
+    if (mounted) {
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('로그인 실패'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // ... 기존 build 메서드의 상단 부분 (변경 없음)
     final media = MediaQuery.of(context);
     final width = media.size.width;
     final height = media.size.height;
@@ -70,6 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
+          // ... 기존 LayoutBuilder 로직 (변경 없음)
           final safeTop = media.padding.top;
           final viewInsets = media.viewInsets.bottom;
           final usableHeight = constraints.maxHeight - safeTop - viewInsets;
@@ -81,35 +159,31 @@ class _LoginScreenState extends State<LoginScreen> {
           var topSpacing = (rawTopSpacing - 14).clamp(50.0, 170.0);
           var gapSpacing = rawGapSpacing;
 
-          // 비율 기반 이동: 로고 블록만 위로 (topSpacing 일부를 shift로 전환)
-          final shift = topSpacing * 0.30; // 30%만 위로 (필요시 0.2~0.4로 조정)
+          final shift = topSpacing * 0.30;
           topSpacing -= shift;
           gapSpacing += shift;
 
-          // 위쪽으로 약간 올리기 (비율 기반 줄임)
-          // final topSpacing = (rawTopSpacing - 14).clamp(50.0, 170.0);
-          // 로고/텍스트 블록 오른쪽 살짝 이동 (폭 비율 기반)
           final horizontalShift = (width * 0.02).clamp(6.0, 18.0);
 
           final logoSection = ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: Padding(
-             padding: EdgeInsets.only(left: horizontalShift),
+              padding: EdgeInsets.only(left: horizontalShift),
               child: _LogoAndTitleSection(
                 scale: ((width / designWidth).clamp(0.85, 1.15) *
-                        (height / designHeight).clamp(0.85, 1.10))
+                    (height / designHeight).clamp(0.85, 1.10))
                     .clamp(0.85, 1.15),
               ),
             ),
           );
 
           final formCard = ConstrainedBox(
-           constraints: const BoxConstraints(maxWidth: 320), // 조금 더 좁게
+            constraints: const BoxConstraints(maxWidth: 320),
             child: Padding(
-             padding: EdgeInsets.symmetric(
-               horizontal: (basePadding * 0.8).clamp(16.0, 32.0),
-               vertical: basePadding,
-             ),
+              padding: EdgeInsets.symmetric(
+                horizontal: (basePadding * 0.8).clamp(16.0, 32.0),
+                vertical: basePadding,
+              ),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -146,11 +220,22 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
+
+                    // --- [수정된 부분] 로그인 버튼 ---
                     SizedBox(
                       height: 48,
                       child: FilledButton(
-                        onPressed: _onLogin,
-                        child: const Text('로그인'),
+                        onPressed: _isLoading ? null : _onLogin, // 로딩 중일 때 비활성화
+                        child: _isLoading
+                            ? const SizedBox( // 로딩 중일 때 인디케이터 표시
+                          height: 24,
+                          width: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: Colors.white,
+                          ),
+                        )
+                            : const Text('로그인'), // 평상시
                       ),
                     ),
                   ],
@@ -158,13 +243,13 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           );
-
+          // ... 기존 build 메서드의 하단 부분 (변경 없음)
           // 넓은 화면(태블릿/가로) – 좌우 배치
           if (constraints.maxWidth >= 820) {
             final sideGap = (constraints.maxWidth * 0.06).clamp(60.0, 160.0);
             return Padding(
               padding: EdgeInsets.only(
-                top: (usableHeight * 0.10).clamp(40.0, 140.0) + safeTop - 10, // 살짝 위로
+                top: (usableHeight * 0.10).clamp(40.0, 140.0) + safeTop - 10,
                 bottom: viewInsets,
               ),
               child: Row(
@@ -214,6 +299,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+
 
 // 메인화면(HomeScreen)에서 HomeTab만 외부 파일에서 사용
 class HomeScreen extends StatefulWidget {

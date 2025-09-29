@@ -1,3 +1,19 @@
+# IDE files
+.idea/
+.vscode/
+
+# Pub cache
+.pub-cache/
+
+# Windows specific
+Thumbs.db
+Desktop.ini
+
+# macOS specific
+.DS_Store
+.AppleDouble
+.LSOverride
+
 # Miscellaneous
 *.class
 *.lock

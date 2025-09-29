@@ -33,6 +33,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   mobile_scanner: ^3.5.5
   http: ^1.2.1   # HTTP 클라이언트
+  flutter_secure_storage: ^9.2.2
 
 dev_dependencies:
   flutter_test:
