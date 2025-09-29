@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import 'home_tab.dart'; // 메인화면 분리
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // flutter_secure_storage import
+
+// 서버 URL 및 엔드포인트 상수 정의
+const String _baseUrl = 'http://lcsvictory.cloud:5250'; // 실제 운영 서버 주소로 변경
+const String _loginEndpoint = '/login';
+//const String _refreshTokenEndpoint = '/refresh'; // 리프레시 토큰 엔드포인트 (가정)
+
+// FlutterSecureStorage 키 상수 정의
+const String _accessTokenKey = 'access_token';
+const String _refreshTokenKey = 'refresh_token';
 
 void main() {
   runApp(const InhatcAttendanceApp());
@@ -44,7 +54,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _pwdController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _obscure = true;
-  bool _isLoading = false; // 로딩 상태를 관리할 변수
+  bool _isLoading = false;
+  final _storage = const FlutterSecureStorage();
 
   @override
   void dispose() {
@@ -53,25 +64,20 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // 백엔드 서버와 통신하는 로그인 함수
   Future<void> _onLogin() async {
-    // 폼 유효성 검사
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    // 로딩 상태 시작
     if (mounted) {
       setState(() {
         _isLoading = true;
       });
     }
 
-    // 백엔드 서버 주소 (실제 운영 서버 주소로 변경해야 합니다)
-    const String serverUrl = 'http://lcsvictory.cloud/login'; // 예: 로컬 테스트 서버 주소
+    const String serverUrl = _baseUrl + _loginEndpoint;
 
     try {
-      // 서버에 POST 요청 보내기
       final response = await http.post(
         Uri.parse(serverUrl),
         headers: {
@@ -81,31 +87,30 @@ class _LoginScreenState extends State<LoginScreen> {
           'username': _idController.text, // 서버에서 받는 key가 'studentId'인 경우
           'password': _pwdController.text,
         }),
-      ).timeout(const Duration(seconds: 10)); // 10초 타임아웃 설정
-      // 응답 상태 코드 확인
+      ).timeout(const Duration(seconds: 10));
+
       if (response.statusCode == 200) {
-        final responseBody = jsonDecode(utf8.decode(response.bodyBytes)); // UTF-8로 디코딩
-        final String? token = responseBody['token']; // 서버 응답에서 'token' 키로 JWT를 가져옴
+        final responseBody = jsonDecode(utf8.decode(response.bodyBytes));
+        final String? accessToken = responseBody['access_token'];
+        final String? refreshToken = responseBody['refresh_token'];
 
-        if (token != null && mounted) {
-          // 토큰을 안전하게 로컬 저장소에 저장
+        if (accessToken != null && refreshToken != null && mounted) {
+          await _storage.write(key: _accessTokenKey, value: accessToken);
+          await _storage.write(key: _refreshTokenKey, value: refreshToken);
 
-          // 로그인 성공 후 홈 화면으로 이동
           Navigator.of(context).pushReplacementNamed('/home');
         } else {
-          _showErrorDialog('로그인에 실패했습니다: 서버로부터 유효한 응답을 받지 못했습니다.');
+          _showErrorDialog('로그인에 실패했습니다: 서버로부터 유효한 토큰을 받지 못했습니다.');
         }
       } else {
-        // 로그인 실패 (예: 401 Unauthorized)
         final errorBody = jsonDecode(utf8.decode(response.bodyBytes));
         final errorMessage = errorBody['message'] ?? '아이디 또는 비밀번호가 올바르지 않습니다.';
         _showErrorDialog(errorMessage);
       }
     } catch (e) {
-      // 네트워크 오류, 타임아웃 등 예외 발생 시
-      _showErrorDialog('로그인 중 오류가 발생했습니다. 네트워크 연결을 확인해주세요.\n\n오류: ${e.runtimeType}');
+      _showErrorDialog(
+          '로그인 중 오류가 발생했습니다. 네트워크 연결을 확인해주세요.\n\n오류: ${e.runtimeType}');
     } finally {
-      // 요청 완료 후 로딩 상태 해제
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -114,40 +119,38 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // 사용자에게 에러를 보여주는 다이얼로그 함수
   void _showErrorDialog(String message) {
     if (mounted) {
       showDialog(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('로그인 실패'),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('확인'),
+        builder: (context) =>
+            AlertDialog(
+              title: const Text('로그인 실패'),
+              content: Text(message),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('확인'),
+                ),
+              ],
             ),
-          ],
-        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // ... 기존 build 메서드의 상단 부분 (변경 없음)
     final media = MediaQuery.of(context);
     final width = media.size.width;
     final height = media.size.height;
     final basePadding = width > 480 ? 48.0 : 24.0;
 
     const designHeight = 860.0;
-    const designWidth  = 412.0;
+    const designWidth = 412.0;
 
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
-          // ... 기존 LayoutBuilder 로직 (변경 없음)
           final safeTop = media.padding.top;
           final viewInsets = media.viewInsets.bottom;
           final usableHeight = constraints.maxHeight - safeTop - viewInsets;
@@ -195,7 +198,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: '아이디',
                         border: OutlineInputBorder(),
                       ),
-                      validator: (v) => (v == null || v.isEmpty) ? '아이디를 입력하세요' : null,
+                      validator: (v) =>
+                      (v == null || v.isEmpty)
+                          ? '아이디를 입력하세요'
+                          : null,
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -205,29 +211,32 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: '비밀번호',
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
-                          icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
+                          icon: Icon(_obscure ? Icons.visibility_off : Icons
+                              .visibility),
                           onPressed: () => setState(() => _obscure = !_obscure),
                         ),
                       ),
-                      validator: (v) => (v == null || v.isEmpty) ? '비밀번호를 입력하세요' : null,
+                      validator: (v) =>
+                      (v == null || v.isEmpty)
+                          ? '비밀번호를 입력하세요'
+                          : null,
                     ),
                     const SizedBox(height: 10),
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: () {},
+                        onPressed: () {
+                        },
                         child: const Text('비밀번호 재설정'),
                       ),
                     ),
                     const SizedBox(height: 8),
-
-                    // --- [수정된 부분] 로그인 버튼 ---
                     SizedBox(
                       height: 48,
                       child: FilledButton(
-                        onPressed: _isLoading ? null : _onLogin, // 로딩 중일 때 비활성화
+                        onPressed: _isLoading ? null : _onLogin,
                         child: _isLoading
-                            ? const SizedBox( // 로딩 중일 때 인디케이터 표시
+                            ? const SizedBox(
                           height: 24,
                           width: 24,
                           child: CircularProgressIndicator(
@@ -235,7 +244,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             color: Colors.white,
                           ),
                         )
-                            : const Text('로그인'), // 평상시
+                            : const Text('로그인'),
                       ),
                     ),
                   ],
@@ -243,8 +252,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           );
-          // ... 기존 build 메서드의 하단 부분 (변경 없음)
-          // 넓은 화면(태블릿/가로) – 좌우 배치
+
           if (constraints.maxWidth >= 820) {
             final sideGap = (constraints.maxWidth * 0.06).clamp(60.0, 160.0);
             return Padding(
@@ -259,7 +267,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Align(
                       alignment: Alignment.topRight,
                       child: Padding(
-                        padding: EdgeInsets.only(right: sideGap / 2, left: horizontalShift),
+                        padding: EdgeInsets.only(right: sideGap / 2,
+                            left: horizontalShift),
                         child: logoSection,
                       ),
                     ),
@@ -276,7 +285,6 @@ class _LoginScreenState extends State<LoginScreen> {
             );
           }
 
-          // 일반(모바일 세로) – 세로 스크롤 방식
           return SingleChildScrollView(
             padding: EdgeInsets.only(
               top: safeTop,
@@ -300,15 +308,26 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-
-// 메인화면(HomeScreen)에서 HomeTab만 외부 파일에서 사용
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  //마이페이지에서 로그아웃 버튼 추가 09/30
+  // final _storage = const FlutterSecureStorage();
+  //
+  // Future<void> _logout() async {
+  //   await _storage.delete(key: _accessTokenKey);
+  //   await _storage.delete(key: _refreshTokenKey);
+  //   if (mounted) {
+  //     Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+  //   }
+  // }
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +423,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
         onTap: (idx) {
-          // 페이지 이동 구현
+          //페이지전환구현
         },
       ),
     );
@@ -417,7 +436,7 @@ class _AllForInGongText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 10, bottom: 0), // bottom: 0 → 2, 회색선에 더 밀착
+      padding: const EdgeInsets.only(left: 10, bottom: 0),
       child: Text.rich(
         TextSpan(
           text: 'ALL for ',
@@ -441,19 +460,21 @@ class _AllForInGongText extends StatelessWidget {
   }
 }
 
-// (Removed unused _GrayDivider widget – it was never referenced)
 class _InhaCollegeText extends StatelessWidget {
   const _InhaCollegeText();
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 2), // top: 6 → 2, 회색선에 더 밀착
+      padding: const EdgeInsets.only(top: 2),
       child: Text(
         'Inha Technical College',
         textAlign: TextAlign.left,
         style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          color: Theme
+              .of(context)
+              .colorScheme
+              .onSurfaceVariant,
           fontSize: 17,
         ),
       ),
@@ -463,31 +484,35 @@ class _InhaCollegeText extends StatelessWidget {
 
 class _LogoAndTitleSection extends StatelessWidget {
   const _LogoAndTitleSection({this.scale = 1.0});
+
   final double scale;
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery
+        .of(context)
+        .size
+        .width;
     final logoSize = (80.0 * scale).clamp(80.0, 90.0);
     final gap = (width * 0).clamp(10.0, 22.0);
     final dividerWidthFactor =
-        width < 360 ? 0.83 : width < 420 ? 0.85 : width < 480 ? 0.87 : 0.89;
+    width < 360 ? 0.83 : width < 420 ? 0.85 : width < 480 ? 0.87 : 0.89;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-       Padding( // 로고만 살짝 오른쪽 이동
-         padding: const EdgeInsets.only(left: 8),
-         child: ClipOval(
-           child: Image.asset(
-             'assets/inha_logo.png',
-             width: logoSize,
-             height: logoSize,
-             fit: BoxFit.cover,
-             errorBuilder: (_, __, ___) => FlutterLogo(size: logoSize * 0.6),
-           ),
-         ),
-       ),
+        Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: ClipOval(
+            child: Image.asset(
+              'assets/inha_logo.png',
+              width: logoSize,
+              height: logoSize,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => FlutterLogo(size: logoSize * 0.6),
+            ),
+          ),
+        ),
         SizedBox(width: gap),
         Expanded(
           child: Column(

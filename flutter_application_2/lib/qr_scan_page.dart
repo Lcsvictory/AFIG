@@ -1,6 +1,18 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
+
+// 서버 URL 및 엔드포인트 상수 정의 (실제 운영 환경에 맞게 수정 필요)
+const String _baseUrl = 'http://lcsvictory.cloud:5250'; 
+const String _qrAttendanceEndpoint = '/student/check-attendance'; // QR 출석체크 엔드포인트
+const String _refreshTokenEndpoint = '/refresh'; // 리프레시 토큰 엔드포인트
+
+// FlutterSecureStorage 키 상수 정의
+const String _accessTokenKey = 'access_token';
+const String _refreshTokenKey = 'refresh_token';
 
 class QrScanPage extends StatefulWidget {
   const QrScanPage({super.key});
@@ -13,10 +25,12 @@ class _QrScanPageState extends State<QrScanPage> {
   final MobileScannerController _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode],
     detectionSpeed: DetectionSpeed.noDuplicates,
-    facing: CameraFacing.back, // ✅ 기본 후면 카메라
+    facing: CameraFacing.back,
   );
 
   bool _handled = false;
+  bool _isProcessing = false; // API 호출 진행 상태
+  final _storage = const FlutterSecureStorage();
 
   @override
   void dispose() {
@@ -24,24 +38,217 @@ class _QrScanPageState extends State<QrScanPage> {
     super.dispose();
   }
 
-  void _onDetect(BarcodeCapture capture) async {
-    if (_handled || capture.barcodes.isEmpty) return;
+  Future<http.Response?> _httpClient(String method, String endpoint, {Map<String, String>? headers, Object? body}) async {
+    if (!mounted) return null;
+    String? accessToken = await _storage.read(key: _accessTokenKey);
 
-    final String? value = capture.barcodes.first.rawValue;
-    if (value == null || value.isEmpty) return;
+    if (accessToken == null) {
+      _handleLogout("액세스 토큰이 없습니다. 다시 로그인해주세요.");
+      return null;
+    }
 
-    _handled = true;
-    await HapticFeedback.mediumImpact();
-    if (!mounted) return;
-    Navigator.of(context).pop(value); // 스캔 결과 반환
+    final url = Uri.parse(_baseUrl + endpoint);
+    final allHeaders = {
+      'Content-Type': 'application/json; charset=UTF-8',
+      'Authorization': 'Bearer $accessToken',
+      ...?headers,
+    };
+
+    http.Response response;
+    try {
+      switch (method.toUpperCase()) {
+        case 'GET':
+          response = await http.get(url, headers: allHeaders).timeout(const Duration(seconds: 10));
+          break;
+        case 'POST':
+          response = await http.post(url, headers: allHeaders, body: body).timeout(const Duration(seconds: 10));
+          break;
+        default:
+          throw Exception('Unsupported HTTP method: $method');
+      }
+    } catch (e) {
+      if (!mounted) return null;
+      _showApiErrorDialog('네트워크 오류가 발생했습니다: ${e.runtimeType}. 연결을 확인해주세요.');
+      return null;
+    }
+
+    if (response.statusCode == 401) {
+      if (!mounted) return null;
+      final newAccessToken = await _refreshToken();
+      if (newAccessToken != null) {
+        final retryHeaders = {
+          'Content-Type': 'application/json; charset=UTF-8',
+          'Authorization': 'Bearer $newAccessToken',
+          ...?headers,
+        };
+        try {
+          switch (method.toUpperCase()) {
+            case 'GET':
+              return await http.get(url, headers: retryHeaders).timeout(const Duration(seconds: 10));
+            case 'POST':
+              return await http.post(url, headers: retryHeaders, body: body).timeout(const Duration(seconds: 10));
+            default:
+              throw Exception('Unsupported HTTP method for retry: $method');
+          }
+        } catch (e) {
+          if (!mounted) return null;
+          _showApiErrorDialog('재시도 중 네트워크 오류: ${e.runtimeType}');
+          return null;
+        }
+      } else {
+        if (!mounted) return null;
+        _handleLogout("세션이 만료되었습니다. 다시 로그인해주세요.");
+        return null;
+      }
+    }
+    return response;
   }
 
-  /// 가운데 정사각형 스캔 영역 (조금 위로 올림)
+  Future<String?> _refreshToken() async {
+    if (!mounted) return null;
+    final String? refreshToken = await _storage.read(key: _refreshTokenKey);
+    if (refreshToken == null) {
+      return null; // 리프레시 토큰 없으면 새 액세스 토큰 받을 수 없음
+    }
+
+    final String refreshUrl = _baseUrl + _refreshTokenEndpoint;
+    try {
+      final response = await http.post(
+        Uri.parse(refreshUrl),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode({'refresh_token': refreshToken}),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final responseBody = jsonDecode(utf8.decode(response.bodyBytes));
+        final String? newAccessToken = responseBody['access_token'];
+        if (newAccessToken != null) {
+          await _storage.write(key: _accessTokenKey, value: newAccessToken);
+          // 서버가 새 리프레시 토큰도 발급한다면 여기서 저장
+          // final String? newRefreshToken = responseBody['refresh_token'];
+          // if (newRefreshToken != null) await _storage.write(key: _refreshTokenKey, value: newRefreshToken);
+          return newAccessToken;
+        }
+      }
+    } catch (e) {
+      // 오류 로깅 또는 처리
+      print('리프레시 토큰 요청 중 오류: $e');
+    }
+    return null;
+  }
+
+  Future<void> _handleLogout(String message) async {
+    await _storage.delete(key: _accessTokenKey);
+    await _storage.delete(key: _refreshTokenKey);
+    if (!mounted) return;
+    // QR 페이지를 닫고, 세션 만료 결과를 이전 페이지로 전달
+    Navigator.of(context).pop({'status': 'SESSION_EXPIRED', 'message': message});
+  }
+
+  void _showApiErrorDialog(String message, {bool popOnClose = false}) {
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false, // 사용자가 명시적으로 닫도록
+        builder: (context) => AlertDialog(
+          title: const Text('오류'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop(); // 다이얼로그 닫기
+                if (popOnClose && mounted) {
+                   Navigator.of(context).pop(); // API 오류 시 QR 페이지도 닫기
+                }
+              },
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> _submitQrAttendance(String qrData) async {
+    if (!mounted) return;
+    setState(() {
+      _isProcessing = true;
+    });
+
+    // 서버가 기대하는 요청 본문 형식에 따라 수정 (예: {'qr_data': qrData})
+    final requestBody = jsonEncode({'qr_data': qrData});
+
+    final response = await _httpClient('POST', _qrAttendanceEndpoint, body: requestBody);
+
+    if (!mounted) return; // 비동기 작업 후 mounted 상태 재확인
+
+    if (response != null) {
+      if (response.statusCode == 200 || response.statusCode == 201) { // 201 Created도 성공으로 간주
+        final responseBody = jsonDecode(utf8.decode(response.bodyBytes));
+        // 성공 메시지 구성 (서버 응답에 따라 필드명 조정 필요)
+        final String status = responseBody['status']?.toString() ?? '알 수 없음';
+        final String? studentNumber = responseBody['student_number']?.toString();
+        final String? lectureId = responseBody['lecture_id']?.toString();
+        
+        String successMessage = '출석 처리 요청 성공! 상태: $status';
+        if (studentNumber != null) successMessage += '학번: $studentNumber';
+        if (lectureId != null) successMessage += '강의 ID: $lectureId';
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(successMessage),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+        Navigator.of(context).pop({'status': 'SUCCESS', 'data': responseBody}); // 성공 결과와 함께 QR 페이지 닫기
+      } else {
+        String errorMessage = '출석 처리 실패';
+        try {
+          final errorBody = jsonDecode(utf8.decode(response.bodyBytes));
+          errorMessage += ': ${errorBody['message'] ?? '서버에서 오류가 발생했습니다.'} (코드: ${response.statusCode})';
+        } catch (e) {
+          errorMessage += ': 응답 처리 중 오류 (코드: ${response.statusCode})';
+        }
+        _showApiErrorDialog(errorMessage);
+      }
+    }
+    // _httpClient 내부에서 null을 반환했다면 (네트워크 오류, 토큰 관련 문제 등)
+    // 이미 _showApiErrorDialog 또는 _handleLogout이 호출되었을 수 있음.
+
+    setState(() {
+      _isProcessing = false;
+      _handled = false; // 다른 QR을 스캔할 수 있도록 플래그 초기화
+    });
+  }
+
+  void _onDetect(BarcodeCapture capture) async {
+    if (_handled || _isProcessing || capture.barcodes.isEmpty) return;
+
+    final String? value = capture.barcodes.first.rawValue;
+    if (value == null || value.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('인식된 QR 코드에 데이터가 없습니다.')),
+      );
+      return;
+    }
+    
+    // _handled를 먼저 true로 설정하여 중복 실행 방지
+    // _isProcessing은 _submitQrAttendance 내부에서 관리
+    setState(() {
+       _handled = true;
+    });
+    
+    await HapticFeedback.mediumImpact();
+    if (!mounted) return;
+
+    await _submitQrAttendance(value);
+  }
+
   Rect _calcScanWindow(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final side = (size.width * 0.72).clamp(220.0, 340.0).toDouble();
     final left = (size.width - side) / 2;
-    final shiftUp = size.height * 0.05; // 위로 살짝
+    final shiftUp = size.height * 0.05;
     final top = (size.height - side) / 2 - shiftUp;
     return Rect.fromLTWH(left, top, side, side);
   }
@@ -59,29 +266,23 @@ class _QrScanPageState extends State<QrScanPage> {
         foregroundColor: Colors.white,
         title: const Text('QR 출석 스캔'),
         centerTitle: true,
-        leading: const BackButton(),
-        // ✅ actions 비움: 플래시/카메라 전환 버튼 제거
+        leading: _isProcessing ? Container() : const BackButton(), // 처리 중일 때는 뒤로가기 버튼 숨김
       ),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // 카메라 프리뷰 (가득 채움) + 스캔 영역 제한
           MobileScanner(
             controller: _controller,
             onDetect: _onDetect,
             fit: BoxFit.cover,
             scanWindow: scanWindow,
           ),
-
-          // 스캔 영역 외부 어둡게
           IgnorePointer(
             child: CustomPaint(
               size: Size.infinite,
               painter: _DimOutsidePainter(scanWindow),
             ),
           ),
-
-          // 코너 프레임을 scanWindow 좌표에 정확히 배치
           Positioned(
             left: scanWindow.left,
             top: scanWindow.top,
@@ -90,17 +291,34 @@ class _QrScanPageState extends State<QrScanPage> {
             child: const IgnorePointer(
               child: CustomPaint(
                 size: Size.infinite,
-                painter: _CornerRainbowRoundedPainter(), // 무지개 + 라운드 끝
+                painter: _CornerRainbowRoundedPainter(),
               ),
             ),
           ),
+          if (_isProcessing) // API 호출 중 로딩 인디케이터 표시
+            Container(
+              color: Colors.black,
+              child: const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: Colors.white),
+                    SizedBox(height: 16),
+                    Text(
+                      '출석 정보를 서버로 전송 중입니다...',
+                      style: TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// 스캔 영역 외부를 반투명하게 어둡게 처리
+// ... (이하 _DimOutsidePainter, _CornerRainbowRoundedPainter 클래스는 기존과 동일하게 유지) ...
 class _DimOutsidePainter extends CustomPainter {
   const _DimOutsidePainter(this.window);
   final Rect window;
@@ -119,21 +337,15 @@ class _DimOutsidePainter extends CustomPainter {
   bool shouldRepaint(covariant _DimOutsidePainter old) => old.window != window;
 }
 
-/// 무지개 코너 프레임 (scanWindow와 완전 겹침, 라운드 끝, 중앙 1/3 비움)
 class _CornerRainbowRoundedPainter extends CustomPainter {
   const _CornerRainbowRoundedPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     const stroke = 18.0;
-
-    // ✅ scanWindow와 완전히 동일한 박스(= Positioned로 이미 맞춰짐)
     final rect = Offset.zero & size;
-
-    final l = rect.left,  t = rect.top,    r = rect.right, b = rect.bottom;
+    final l = rect.left, t = rect.top, r = rect.right, b = rect.bottom;
     final w = rect.width, h = rect.height;
-
-    // 각 변 중앙 1/3 비우기 → 코너 쪽 남기는 길이 = 변의 1/3
     final segX = w / 3;
     final segY = h / 3;
 
@@ -155,8 +367,6 @@ class _CornerRainbowRoundedPainter extends CustomPainter {
       ).createShader(rect);
 
     final path = Path();
-
-    // ┌ 좌상단
     path.moveTo(l, t);
     path.lineTo(l + segX, t);   // 위쪽 왼쪽 구간
     path.moveTo(l, t);
@@ -179,7 +389,6 @@ class _CornerRainbowRoundedPainter extends CustomPainter {
     path.lineTo(l, b);
     path.moveTo(l, b);          // 아래쪽 왼쪽 구간
     path.lineTo(l + segX, b);
-
     canvas.drawPath(path, paint);
   }
 
