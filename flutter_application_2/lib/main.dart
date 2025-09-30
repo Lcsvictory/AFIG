@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'home_tab.dart'; // 메인화면 분리
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
+
+// 서버 URL 및 엔드포인트 상수 정의
+const String baseUrl = 'http://csvictory.cloud:5250'; // 반드시 포트 포함
+const String loginEndpoint = '/login';
+const String attendanceEndpoint = '/attendance';
 void main() {
   runApp(const InhatcAttendanceApp());
 }
