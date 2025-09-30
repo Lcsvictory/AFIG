@@ -4,6 +4,8 @@ import 'home_tab.dart'; // 메인화면 분리
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // flutter_secure_storage import
+import 'my_info_page.dart';
+
 
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
@@ -378,7 +380,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               IconButton(
                 icon: const Icon(Icons.person_outline, color: Colors.black87, size: 26),
-                onPressed: () {},
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const MyInfoPage()),
+                  );
+                },
                 splashRadius: 22,
               ),
               const SizedBox(width: 6),

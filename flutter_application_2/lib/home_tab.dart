@@ -1,5 +1,16 @@
 import 'package:flutter/material.dart';
 import 'qr_info_page.dart'; // ✅ 중간 안내 페이지 임포트
+import 'my_info_page.dart'; // 내 정보 페이지 임포트 추가
+
+
+// 이미 존재하는 사람 아이콘의 onPressed에서 아래 함수 호출:
+// onPressed: () => openMyInfoPage(context);
+void openMyInfoPage(BuildContext context) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => const MyInfoPage()),
+  );
+}
 
 class HomeTab extends StatelessWidget {
   const HomeTab({super.key});

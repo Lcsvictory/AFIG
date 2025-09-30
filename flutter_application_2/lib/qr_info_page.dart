@@ -3,8 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'qr_scan_page.dart';
 
-class QrInfoPage extends StatelessWidget {
+class QrInfoPage extends StatefulWidget {
   const QrInfoPage({super.key});
+
+  @override
+  State<QrInfoPage> createState() => _QrInfoPageState();
+}
+
+class _QrInfoPageState extends State<QrInfoPage> {
+  String _attendanceText = '출결 처리 전';
+
+  Future<void> _openScanner() async {
+    final result = await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const QrScanPage()),
+    );
+    if (!mounted) return;
+    if (result is Map && result['status'] == 'SUCCESS') {
+      setState(() => _attendanceText = '출석');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +118,17 @@ class QrInfoPage extends StatelessWidget {
                 ],
               ),
             ),
-
+            const SizedBox(height: 20),
+            Center(
+              child: Text(
+                _attendanceText,
+                style: TextStyle(
+                  fontSize: 22, // 18 → 22 (조금 더 크게)
+                  fontWeight: FontWeight.w700,
+                  color: _attendanceText == '출석' ? const Color(0xFF0A4EB7) : Colors.black54,
+                ),
+              ),
+            ),
             const Spacer(),
 
             // QR 출석 버튼
@@ -118,11 +145,7 @@ class QrInfoPage extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const QrScanPage()),
-                  );
-                },
+                onPressed: _openScanner,
                 child: const Text('QR 출석'),
               ),
             ),
@@ -145,12 +168,17 @@ class _ClockTextState extends State<_ClockText> {
   late Timer _timer;
   late DateTime _now;
 
+  DateTime _koreaNow() {
+    final utc = DateTime.now().toUtc();
+    return utc.add(const Duration(hours: 9)); // KST (UTC+9)
+  }
+
   @override
   void initState() {
     super.initState();
-    _now = DateTime.now();
+    _now = _koreaNow();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() => _now = DateTime.now());
+      setState(() => _now = _koreaNow());
     });
   }
 
