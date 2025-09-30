@@ -1,12 +1,18 @@
+// 이 부분 수정 금지
 import 'package:flutter/material.dart';
 import 'home_tab.dart'; // 메인화면 분리
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // flutter_secure_storage import
 
-// 서버 URL 및 엔드포인트 상수 정의
-const String baseUrl = 'http://csvictory.cloud:5250'; // 반드시 포트 포함
+
+const String baseUrl = 'http://lcsvictory.cloud:5250';
 const String loginEndpoint = '/login';
 const String attendanceEndpoint = '/attendance';
+
+const String _accessTokenKey = 'access_token';
+const String _refreshTokenKey = 'refresh_token';
+// 이 부분 수정 금지
 void main() {
   runApp(const InhatcAttendanceApp());
 }
@@ -49,6 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _obscure = true;
   bool _isLoading = false; // 로딩 상태를 관리할 변수
+  final _storage = const FlutterSecureStorage();
 
   @override
   void dispose() {
@@ -71,9 +78,9 @@ class _LoginScreenState extends State<LoginScreen> {
       });
     }
 
-    // 백엔드 서버 주소 (실제 운영 서버 주소로 변경해야 합니다)
-    const String serverUrl = 'http://lcsvictory.cloud/login'; // 예: 로컬 테스트 서버 주소
-
+    // 이 부분 수정 금지
+    const String serverUrl = baseUrl + loginEndpoint;
+    // 이 부분 수정 금지
     try {
       // 서버에 POST 요청 보내기
       final response = await http.post(
@@ -88,13 +95,14 @@ class _LoginScreenState extends State<LoginScreen> {
       ).timeout(const Duration(seconds: 10)); // 10초 타임아웃 설정
       // 응답 상태 코드 확인
       if (response.statusCode == 200) {
-        final responseBody = jsonDecode(utf8.decode(response.bodyBytes)); // UTF-8로 디코딩
-        final String? token = responseBody['token']; // 서버 응답에서 'token' 키로 JWT를 가져옴
+        final responseBody = jsonDecode(utf8.decode(response.bodyBytes));
+        final String? accessToken = responseBody['access_token'];
+        final String? refreshToken = responseBody['refresh_token'];
 
-        if (token != null && mounted) {
-          // 토큰을 안전하게 로컬 저장소에 저장
+        if (accessToken != null && refreshToken != null && mounted) {
+          await _storage.write(key: _accessTokenKey, value: accessToken);
+          await _storage.write(key: _refreshTokenKey, value: refreshToken);
 
-          // 로그인 성공 후 홈 화면으로 이동
           Navigator.of(context).pushReplacementNamed('/home');
         } else {
           _showErrorDialog('로그인에 실패했습니다: 서버로부터 유효한 응답을 받지 못했습니다.');
@@ -151,7 +159,6 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
-          // ... 기존 LayoutBuilder 로직 (변경 없음)
           final safeTop = media.padding.top;
           final viewInsets = media.viewInsets.bottom;
           final usableHeight = constraints.maxHeight - safeTop - viewInsets;
