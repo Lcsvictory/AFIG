@@ -1,11 +1,57 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // 토큰 삭제를 위해 추가
+import 'package:http/http.dart' as http;                         // 서버 요청을 위해 추가
+
+const String baseUrl = 'http://lcsvictory.cloud:5250';
+const String loginEndpoint = '/login';
+const String attendanceEndpoint = '/attendance';
+
+final _storage = const FlutterSecureStorage();
+final String _accessTokenKey = 'access_token';
+final String _refreshTokenKey = 'refresh_token';
+
+
 
 class MyInfoPage extends StatelessWidget {
   const MyInfoPage({super.key});
 
-  void _logout(BuildContext context) {
-    // 로그인 화면으로 이동 (네임드 라우트 등록 필요: '/login')
-    Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+
+
+
+  Future<void> _logout(BuildContext context) async {
+    try {
+      // 1. 서버에 로그아웃 요청 보내기 (선택적이지만 권장)
+      //    서버가 refresh token을 무효화하는 등의 처리를 할 수 있습니다.
+      final accessToken = await _storage.read(key: _accessTokenKey);
+      final refreshToken = await _storage.read(key: _refreshTokenKey);
+      if (accessToken != null && refreshToken != null) {
+        await http.post(
+          Uri.parse('$baseUrl/logout'),
+          headers: {
+            'Authorization': 'Bearer $accessToken', // Authorization 헤더에 access_token
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({
+            'access_token': accessToken,   // body에도 access_token 포함
+            'refresh_token': refreshToken, // body에 refresh_token 포함
+          }),
+        );
+      }
+    } catch (e) {
+      // 서버 통신 중 오류가 발생해도 클라이언트에서는 로그아웃을 계속 진행합니다.
+      debugPrint("로그아웃 요청 실패: $e");
+    } finally {
+      // 2. 로컬 저장소에 저장된 토큰 모두 삭제
+      await _storage.delete(key: _accessTokenKey);
+      await _storage.delete(key: _refreshTokenKey);
+
+      // 3. 로그인 화면으로 이동 (mounted 체크 추가)
+      if (context.mounted) {
+        Navigator.of(context)
+            .pushNamedAndRemoveUntil('/login', (route) => false);
+      }
+    }
   }
 
   @override

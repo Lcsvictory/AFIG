@@ -69,7 +69,13 @@ class _LoginScreenState extends State<LoginScreen> {
   // 백엔드 서버와 통신하는 로그인 함수
   Future<void> _onLogin() async {
     // 폼 유효성 검사
-    if (!(_formKey.currentState?.validate() ?? false)) {
+    if (_idController.text.trim().isEmpty) {
+      _showErrorDialog('아이디를 입력하세요.');
+      return;
+    }
+
+    if (_pwdController.text.isEmpty) {
+      _showErrorDialog('비밀번호를 입력하세요.');
       return;
     }
 
@@ -101,11 +107,12 @@ class _LoginScreenState extends State<LoginScreen> {
         final String? accessToken = responseBody['access_token'];
         final String? refreshToken = responseBody['refresh_token'];
 
-        if (accessToken != null && refreshToken != null && mounted) {
+        if (accessToken != null && refreshToken != null) {
           await _storage.write(key: _accessTokenKey, value: accessToken);
           await _storage.write(key: _refreshTokenKey, value: refreshToken);
-
-          Navigator.of(context).pushReplacementNamed('/home');
+          if (mounted){
+            Navigator.of(context).pushReplacementNamed('/home');
+          }
         } else {
           _showErrorDialog('로그인에 실패했습니다: 서버로부터 유효한 응답을 받지 못했습니다.');
         }
