@@ -15,26 +15,20 @@ void openMyInfoPage(BuildContext context) {
   );
 }
 
-// 강의 데이터 모델
-class Lecture {
+// 과제 데이터 모델
+class Assignment {
   final int id;
-  final String name;
-  final String schedule;
-  final String professorName;
-  final String? description;
+  final String description;
   final DateTime? dueDate;
 
-  Lecture({
+  Assignment({
     required this.id,
-    required this.name,
-    required this.schedule,
-    required this.professorName,
-    this.description,
+    required this.description,
     this.dueDate,
   });
 
-  factory Lecture.fromJson(Map<String, dynamic> json) {
-    print('Lecture.fromJson 호출: $json');
+  factory Assignment.fromJson(Map<String, dynamic> json) {
+    print('Assignment.fromJson 호출: $json');
     
     DateTime? parsedDueDate;
     if (json['due_date'] != null) {
@@ -44,26 +38,6 @@ class Lecture {
         
         if (dueDateValue is String) {
           parsedDueDate = DateTime.parse(dueDateValue);
-        } else {
-          // Python datetime 객체가 문자열로 변환된 경우 처리
-          final dueDateStr = dueDateValue.toString();
-          print('due_date 문자열로 변환: $dueDateStr');
-          
-          // "datetime.datetime(2025, 10, 10, 22, 43, 34)" 형식 파싱
-          final regex = RegExp(r'datetime\.datetime\((\d+), (\d+), (\d+), (\d+), (\d+), (\d+)\)');
-          final match = regex.firstMatch(dueDateStr);
-          
-          if (match != null) {
-            final year = int.parse(match.group(1)!);
-            final month = int.parse(match.group(2)!);
-            final day = int.parse(match.group(3)!);
-            final hour = int.parse(match.group(4)!);
-            final minute = int.parse(match.group(5)!);
-            final second = int.parse(match.group(6)!);
-            
-            parsedDueDate = DateTime(year, month, day, hour, minute, second);
-            print('파싱된 날짜: $parsedDueDate');
-          }
         }
       } catch (e) {
         print('due_date 파싱 에러: $e');
@@ -71,16 +45,41 @@ class Lecture {
       }
     }
 
+    return Assignment(
+      id: json['id'] ?? 0,
+      description: json['description'] ?? '',
+      dueDate: parsedDueDate,
+    );
+  }
+}
+
+// 강의 데이터 모델
+class Lecture {
+  final int id;
+  final String name;
+  final String schedule;
+  final String professorName;
+  Assignment? nearestAssignment; // 가장 가까운 과제
+
+  Lecture({
+    required this.id,
+    required this.name,
+    required this.schedule,
+    required this.professorName,
+    this.nearestAssignment,
+  });
+
+  factory Lecture.fromJson(Map<String, dynamic> json) {
+    print('Lecture.fromJson 호출: $json');
+    
     final lecture = Lecture(
       id: json['id'] ?? 0,
       name: json['name'] ?? '',
       schedule: json['schedule'] ?? '',
       professorName: json['professor_name'] ?? '',
-      description: json['description'],
-      dueDate: parsedDueDate,
     );
     
-    print('생성된 Lecture: ${lecture.name}, due_date: ${lecture.dueDate}');
+    print('생성된 Lecture: ${lecture.name}');
     return lecture;
   }
 
@@ -238,6 +237,16 @@ class _HomeTabState extends State<HomeTab> {
             _isLoading = false;
           });
         }
+
+        // 강의 정보를 불러온 후, 각 강의별 과제 정보 요청
+        for (final lecture in lectures) {
+          await _loadAssignmentsForLecture(lecture, accessToken);
+        }
+        
+        // 과제 정보를 모두 불러온 후 UI 갱신
+        if (mounted) {
+          setState(() {});
+        }
       } else {
         // 토큰이 만료되었을 가능성이 있으므로 토큰 갱신 시도 (재시도가 아닌 경우에만)
         if (!isRetry) {
@@ -265,6 +274,63 @@ class _HomeTabState extends State<HomeTab> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  // 특정 강의의 과제 정보 가져오기
+  Future<void> _loadAssignmentsForLecture(Lecture lecture, String accessToken) async {
+    try {
+      final serverUrl = 'http://lcsvictory.cloud:5250/assignments?lecture_id=${lecture.id}&include_past=false';
+      print('과제 정보 요청: $serverUrl');
+      
+      final response = await http.get(
+        Uri.parse(serverUrl),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final rawResponseBody = utf8.decode(response.bodyBytes);
+        print('과제 정보 응답 (강의 ${lecture.name}): $rawResponseBody');
+        
+        final List<dynamic> assignmentsJson = jsonDecode(rawResponseBody);
+        
+        if (assignmentsJson.isNotEmpty) {
+          // 가장 가까운 과제 찾기 (due_date가 가장 빠른 것)
+          Assignment? nearestAssignment;
+          DateTime? nearestDate;
+          
+          for (final json in assignmentsJson) {
+            try {
+              final assignment = Assignment.fromJson(json);
+              if (assignment.dueDate != null) {
+                if (nearestDate == null || assignment.dueDate!.isBefore(nearestDate)) {
+                  nearestAssignment = assignment;
+                  nearestDate = assignment.dueDate;
+                }
+              } else if (nearestAssignment == null) {
+                // dueDate가 없는 과제라도 과제가 없는 것보다는 낫다
+                nearestAssignment = assignment;
+              }
+            } catch (e) {
+              print('과제 파싱 에러: $e, JSON: $json');
+            }
+          }
+          
+          if (nearestAssignment != null) {
+            lecture.nearestAssignment = nearestAssignment;
+            print('강의 ${lecture.name}의 가장 가까운 과제: ${nearestAssignment.description}');
+          }
+        } else {
+          print('강의 ${lecture.name}에 과제가 없습니다.');
+        }
+      } else {
+        print('과제 정보 로드 실패 (강의 ${lecture.name}): ${response.statusCode}');
+      }
+    } catch (e) {
+      print('과제 정보 로드 에러 (강의 ${lecture.name}): $e');
     }
   }
 
@@ -331,8 +397,8 @@ class _HomeTabState extends State<HomeTab> {
 
     // 과제 마감일 포맷팅
     String? formattedDueDate;
-    if (nextLecture.dueDate != null) {
-      final dueDate = nextLecture.dueDate!;
+    if (nextLecture.nearestAssignment?.dueDate != null) {
+      final dueDate = nextLecture.nearestAssignment!.dueDate!;
       final now = DateTime.now();
       final difference = dueDate.difference(now);
       
@@ -368,12 +434,12 @@ class _HomeTabState extends State<HomeTab> {
           ),
         ),
         const SizedBox(height: 2),
-        // 과제 설명 또는 다음 강의 텍스트
-        if (nextLecture.description != null && nextLecture.description!.isNotEmpty)
+        // 과제 설명
+        if (nextLecture.nearestAssignment?.description != null && nextLecture.nearestAssignment!.description.isNotEmpty)
           Text(
-            nextLecture.description!.length > 30 
-                ? '${nextLecture.description!.substring(0, 30)}...'
-                : nextLecture.description!,
+            nextLecture.nearestAssignment!.description.length > 30 
+                ? '${nextLecture.nearestAssignment!.description.substring(0, 30)}...'
+                : nextLecture.nearestAssignment!.description,
             style: const TextStyle(
               fontSize: 14,
               color: Colors.black54,
@@ -381,7 +447,7 @@ class _HomeTabState extends State<HomeTab> {
           )
         else
           const Text(
-            '다음 강의',
+            '과제 없음',
             style: TextStyle(
               fontSize: 14,
               color: Colors.black54,
@@ -394,9 +460,9 @@ class _HomeTabState extends State<HomeTab> {
             formattedDueDate,
             style: TextStyle(
               fontSize: 13,
-              color: nextLecture.dueDate != null && nextLecture.dueDate!.difference(DateTime.now()).inDays <= 1 
-                  ? Colors.red.shade600  // 1일 이하 남으면 빨간색
-                  : Colors.orange.shade700, // 그 외에는 주황색
+              // color: nextLecture.nearestAssignment!.dueDate!.difference(DateTime.now()).inDays <= 1 
+              //     ? Colors.red.shade600  // 1일 이하 남으면 빨간색
+              //     : Colors.orange.shade700, // 그 외에는 주황색
               fontWeight: FontWeight.w600,
             ),
           ),

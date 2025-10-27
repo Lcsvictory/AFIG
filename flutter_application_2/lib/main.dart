@@ -1,11 +1,12 @@
 // 이 부분 수정 금지
 import 'package:flutter/material.dart';
 import 'home_tab.dart'; // 메인화면 분리
+import 'board_tab.dart'; // 게시판 탭 추가
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // flutter_secure_storage import
 import 'my_info_page.dart';
-
+import 'search_page.dart';
 
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
@@ -156,7 +157,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // ... 기존 build 메서드의 상단 부분 (변경 없음)
     final media = MediaQuery.of(context);
     final width = media.size.width;
     final height = media.size.height;
@@ -329,11 +329,15 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  int _currentIndex = 0;
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       const HomeTab(), // 외부 파일에서 import
+      const Center(child: Text('시간표', style: TextStyle(fontSize: 24))), // TODO: 시간표 페이지
+      const BoardTab(), // 게시판 탭
+      const Center(child: Text('채팅', style: TextStyle(fontSize: 24))), // TODO: 채팅 페이지
     ];
 
     return Scaffold(
@@ -380,13 +384,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const Spacer(),
+
+              // 게시판 탭(인덱스 2)일 때만 검색 아이콘 표시
+              if (_currentIndex == 2)
+                IconButton(
+                  icon: const Icon(Icons.search, color: Colors.black87, size: 26),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SearchPage()),
+                    );
+                  },
+                  splashRadius: 22,
+                ),
               IconButton(
-                icon: const Icon(Icons.search, color: Colors.black87, size: 26),
-                onPressed: () {},
-                splashRadius: 22,
-              ),
-              IconButton(
-                icon: const Icon(Icons.person_outline, color: Colors.black87, size: 26),
+                icon: const Icon(Icons.person, color: Colors.black87, size: 26),
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -401,35 +413,39 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         centerTitle: false,
       ),
-      body: pages[0],
+      body: pages[_currentIndex],
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
-        currentIndex: 0,
-        selectedItemColor: Colors.black,
-        unselectedItemColor: Colors.black,
+        currentIndex: _currentIndex,
+        selectedItemColor: const Color(0xFF1565C0), // 선택된 탭: 파란색
+        unselectedItemColor: Colors.grey, // 선택되지 않은 탭: 회색
         backgroundColor: const Color(0xFFF3F4F6),
         showSelectedLabels: true,
         showUnselectedLabels: true,
-        items: const [
+        selectedFontSize: 13,
+        unselectedFontSize: 12,
+        items: [
           BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
+            icon: Icon(_currentIndex == 0 ? Icons.home : Icons.home_outlined),
             label: '홈',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.grid_on_outlined),
+            icon: Icon(_currentIndex == 1 ? Icons.grid_on : Icons.grid_on_outlined),
             label: '시간표',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.edit_note_outlined),
+            icon: Icon(_currentIndex == 2 ? Icons.edit_note : Icons.edit_note_outlined),
             label: '게시판',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.chat_bubble_outline),
+            icon: Icon(_currentIndex == 3 ? Icons.chat_bubble : Icons.chat_bubble_outline),
             label: '채팅',
           ),
         ],
         onTap: (idx) {
-          // 페이지 이동 구현
+          setState(() {
+            _currentIndex = idx;
+          });
         },
       ),
     );

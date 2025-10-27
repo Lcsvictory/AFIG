@@ -34,6 +34,9 @@ dependencies:
   mobile_scanner: ^3.5.5
   http: ^1.2.1   # HTTP 클라이언트
   flutter_secure_storage: ^9.2.2
+  image_picker: ^1.0.7  # 이미지 선택
+  path_provider: ^2.1.1  # 파일 경로
+  dio: ^5.4.0  # 파일 다운로드
 
 dev_dependencies:
   flutter_test:

@@ -13,13 +13,57 @@ final String _refreshTokenKey = 'refresh_token';
 
 
 
-class MyInfoPage extends StatelessWidget {
+class MyInfoPage extends StatefulWidget {
   const MyInfoPage({super.key});
 
+  @override
+  State<MyInfoPage> createState() => _MyInfoPageState();
+}
 
+class _MyInfoPageState extends State<MyInfoPage> {
+  Map<String, dynamic>? _userInfo;
+  bool _isLoading = true;
 
+  @override
+  void initState() {
+    super.initState();
+    _loadUserInfo();
+  }
 
-  Future<void> _logout(BuildContext context) async {
+  // 사용자 정보 로드
+  Future<void> _loadUserInfo() async {
+    try {
+      final accessToken = await _storage.read(key: _accessTokenKey);
+      if (accessToken == null) return;
+
+      final response = await http.get(
+        Uri.parse('$baseUrl/students/me'),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        if (mounted) {
+          setState(() {
+            _userInfo = data;
+            _isLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      print('사용자 정보 로드 에러: $e');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _logout() async {
     try {
       // 1. 서버에 로그아웃 요청 보내기 (선택적이지만 권장)
       //    서버가 refresh token을 무효화하는 등의 처리를 할 수 있습니다.
@@ -58,28 +102,161 @@ class MyInfoPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('내 정보')),
-      body: Stack(
-        children: [
-          // 추후 사용자 정보 위젯 배치 가능
-          Positioned(
-            bottom: 40,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: FilledButton(
-                onPressed: () => _logout(context),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-                  backgroundColor: const Color(0xFF0A4EB7),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 프로필 헤더
+                  Center(
+                        child: Column(
+                          children: [
+                            const CircleAvatar(
+                              radius: 50,
+                              backgroundColor: Color(0xFF1565C0),
+                              child: Icon(
+                                Icons.person,
+                                size: 60,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              _userInfo?['name'] ?? '이름 없음',
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _userInfo?['nickname'] ?? '닉네임 없음',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                color: Colors.black54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      
+                      // 기본 정보
+                      _buildInfoSection('기본 정보', [
+                        _buildInfoRow('학번', _userInfo?['student_number']),
+                        _buildInfoRow('학과', _userInfo?['major']),
+                        _buildInfoRow('학년', '${_userInfo?['grade'] ?? '-'}학년'),
+                        _buildInfoRow('학적 상태', _userInfo?['academic_status']),
+                        _buildInfoRow('입학일', _userInfo?['admission_date']),
+                      ]),
+                      
+                      const SizedBox(height: 24),
+                      
+                      // 연락처 정보
+                      _buildInfoSection('연락처 정보', [
+                        _buildInfoRow('이메일', _userInfo?['email']),
+                        _buildInfoRow('휴대폰', _userInfo?['phone_number']),
+                        _buildInfoRow('주소', _userInfo?['address']),
+                      ]),
+                      
+                      const SizedBox(height: 24),
+                      
+                      // 보호자 정보
+                      _buildInfoSection('보호자 정보', [
+                        _buildInfoRow('보호자 성명', _userInfo?['parents_name']),
+                        _buildInfoRow('보호자 연락처', _userInfo?['parents_phone_number']),
+                      ]),
+                      
+                      const SizedBox(height: 24),
+                      
+                      // 기타 정보
+                      _buildInfoSection('기타 정보', [
+                        _buildInfoRow('계좌번호', _userInfo?['account_number']),
+                        _buildInfoRow('익명 설정', (_userInfo?['is_anonymous'] == 1 || _userInfo?['is_anonymous'] == true) ? '익명' : '실명'),
+                      ]),
+                      
+                      const SizedBox(height: 40),
+                      
+                      // 로그아웃 버튼
+                      Center(
+                        child: FilledButton(
+                          onPressed: _logout,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+                            backgroundColor: const Color(0xFF0A4EB7),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          child: const Text('로그아웃'),
+                        ),
+                      ),
+                      
+                      const SizedBox(height: 20),
+                    ],
                   ),
                 ),
-                child: const Text('로그아웃'),
+    );
+  }
+
+  // 정보 섹션 빌더
+  Widget _buildInfoSection(String title, List<Widget> children) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF1565C0),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F4F6),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: children,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 정보 행 빌더
+  Widget _buildInfoRow(String label, dynamic value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                color: Colors.black54,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value?.toString() ?? '-',
+              style: const TextStyle(
+                fontSize: 14,
+                color: Colors.black87,
               ),
             ),
           ),
