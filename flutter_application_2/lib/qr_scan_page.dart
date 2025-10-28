@@ -1,18 +1,14 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 
 // 서버 URL 및 엔드포인트 상수 정의 (실제 운영 환경에 맞게 수정 필요)
 const String _baseUrl = 'http://lcsvictory.cloud:5250'; 
 const String _qrAttendanceEndpoint = '/student/check-attendance'; // QR 출석체크 엔드포인트
 const String _refreshTokenEndpoint = '/refresh'; // 리프레시 토큰 엔드포인트
-
-// FlutterSecureStorage 키 상수 정의
-const String _accessTokenKey = 'access_token';
-const String _refreshTokenKey = 'refresh_token';
 
 class QrScanPage extends StatefulWidget {
   const QrScanPage({super.key});
@@ -30,7 +26,6 @@ class _QrScanPageState extends State<QrScanPage> {
 
   bool _handled = false;
   bool _isProcessing = false; // API 호출 진행 상태
-  final _storage = const FlutterSecureStorage();
 
   @override
   void dispose() {
@@ -40,7 +35,7 @@ class _QrScanPageState extends State<QrScanPage> {
 
   Future<http.Response?> _httpClient(String method, String endpoint, {Map<String, String>? headers, Object? body}) async {
     if (!mounted) return null;
-    String? accessToken = await _storage.read(key: _accessTokenKey);
+    String? accessToken = await secureStorage.read(key: accessTokenKey);
 
     if (accessToken == null) {
       _handleLogout("액세스 토큰이 없습니다. 다시 로그인해주세요.");
@@ -106,7 +101,7 @@ class _QrScanPageState extends State<QrScanPage> {
 
   Future<String?> _refreshToken() async {
     if (!mounted) return null;
-    final String? refreshToken = await _storage.read(key: _refreshTokenKey);
+    final String? refreshToken = await secureStorage.read(key: refreshTokenKey);
     if (refreshToken == null) {
       return null; // 리프레시 토큰 없으면 새 액세스 토큰 받을 수 없음
     }
@@ -123,10 +118,10 @@ class _QrScanPageState extends State<QrScanPage> {
         final responseBody = jsonDecode(utf8.decode(response.bodyBytes));
         final String? newAccessToken = responseBody['access_token'];
         if (newAccessToken != null) {
-          await _storage.write(key: _accessTokenKey, value: newAccessToken);
+          await secureStorage.write(key: accessTokenKey, value: newAccessToken);
           // 서버가 새 리프레시 토큰도 발급한다면 여기서 저장
           // final String? newRefreshToken = responseBody['refresh_token'];
-          // if (newRefreshToken != null) await _storage.write(key: _refreshTokenKey, value: newRefreshToken);
+          // if (newRefreshToken != null) await secureStorage.write(key: refreshTokenKey, value: newRefreshToken);
           return newAccessToken;
         }
       }
@@ -138,8 +133,8 @@ class _QrScanPageState extends State<QrScanPage> {
   }
 
   Future<void> _handleLogout(String message) async {
-    await _storage.delete(key: _accessTokenKey);
-    await _storage.delete(key: _refreshTokenKey);
+    await secureStorage.delete(key: accessTokenKey);
+    await secureStorage.delete(key: refreshTokenKey);
     if (!mounted) return;
     // QR 페이지를 닫고, 세션 만료 결과를 이전 페이지로 전달
     Navigator.of(context).pop({'status': 'SESSION_EXPIRED', 'message': message});

@@ -4,7 +4,7 @@ import 'post_detail_page.dart';
 import 'post_create_page.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 import 'my_info_page.dart';
 import 'search_page.dart';
 
@@ -21,7 +21,6 @@ class BoardCategoryPage extends StatefulWidget {
 }
 
 class _BoardCategoryPageState extends State<BoardCategoryPage> {
-  final _storage = const FlutterSecureStorage();
   final _scrollController = ScrollController();
   
   List<Post> _posts = [];
@@ -68,7 +67,7 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
     });
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         if (mounted) {
           Navigator.of(context).pushReplacementNamed('/login');

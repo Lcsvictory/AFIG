@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'models/chat_models.dart';
 import 'chat_room_page.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 
 class ChatTab extends StatefulWidget {
   const ChatTab({super.key});
@@ -13,7 +13,6 @@ class ChatTab extends StatefulWidget {
 }
 
 class _ChatTabState extends State<ChatTab> {
-  final _storage = const FlutterSecureStorage();
   final String _baseUrl = 'http://lcsvictory.cloud:5250';
   
   List<ChatRoom> _chatRooms = [];
@@ -32,7 +31,7 @@ class _ChatTabState extends State<ChatTab> {
     });
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         if (mounted) {
           Navigator.of(context).pushReplacementNamed('/login');
@@ -101,7 +100,7 @@ class _ChatTabState extends State<ChatTab> {
   Widget _buildChatRoomItem(ChatRoom room) {
     return InkWell(
       onTap: () async {
-        final result = await Navigator.push(
+        await Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => ChatRoomPage(
@@ -111,10 +110,8 @@ class _ChatTabState extends State<ChatTab> {
           ),
         );
         
-        // 채팅방에서 돌아오면 목록 새로고침
-        if (result == true) {
-          _loadChatRooms();
-        }
+        // 채팅방에서 돌아오면 무조건 목록 새로고침
+        _loadChatRooms();
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),

@@ -3,7 +3,7 @@ import 'qr_info_page.dart'; // ✅ 중간 안내 페이지 임포트
 import 'my_info_page.dart'; // 내 정보 페이지 임포트 추가
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 
 
 // 이미 존재하는 사람 아이콘의 onPressed에서 아래 함수 호출:
@@ -138,7 +138,6 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
-  final _storage = const FlutterSecureStorage();
   List<Lecture> _lectures = [];
   bool _isLoading = true;
 
@@ -154,7 +153,7 @@ class _HomeTabState extends State<HomeTab> {
   // 토큰 갱신
   Future<bool> _refreshToken() async {
     try {
-      final refreshToken = await _storage.read(key: 'refresh_token');
+      final refreshToken = await secureStorage.read(key: refreshTokenKey);
       if (refreshToken == null) {
         return false;
       }
@@ -176,9 +175,9 @@ class _HomeTabState extends State<HomeTab> {
         final String? newRefreshToken = responseBody['refresh_token'];
 
         if (newAccessToken != null) {
-          await _storage.write(key: 'access_token', value: newAccessToken);
+          await secureStorage.write(key: accessTokenKey, value: newAccessToken);
           if (newRefreshToken != null) {
-            await _storage.write(key: 'refresh_token', value: newRefreshToken);
+            await secureStorage.write(key: refreshTokenKey, value: newRefreshToken);
           }
           return true;
         }
@@ -192,7 +191,7 @@ class _HomeTabState extends State<HomeTab> {
   // 서버에서 강의 정보 가져오기
   Future<void> _loadLectures({bool isRetry = false}) async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         // 토큰이 없으면 로그인 화면으로 이동
         if (mounted) {

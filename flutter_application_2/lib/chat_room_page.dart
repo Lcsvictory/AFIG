@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'models/chat_models.dart';
+import 'utils/storage.dart'; // 전역 storage 사용
 
 class ChatRoomPage extends StatefulWidget {
   final int roomId;
@@ -20,7 +20,6 @@ class ChatRoomPage extends StatefulWidget {
 }
 
 class _ChatRoomPageState extends State<ChatRoomPage> {
-  final _storage = const FlutterSecureStorage();
   final String _baseUrl = 'http://lcsvictory.cloud:5250';
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
@@ -38,7 +37,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   }
 
   Future<void> _initialize() async {
-    _myStudentNumber = await _storage.read(key: 'student_number');
+    _myStudentNumber = await secureStorage.read(key: studentNumberKey);
     await _loadMessages();
     await _markAsRead();
     await _connectSocket();
@@ -56,7 +55,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   // 메시지 목록 로드
   Future<void> _loadMessages() async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final response = await http.get(
@@ -71,6 +70,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
         final messages = (data['messages'] as List)
             .map((msg) => ChatMessage.fromJson(msg))
+            .toList()
+            .reversed  // 서버가 DESC로 보내므로 역순으로 표시
             .toList();
         
         if (mounted) {
@@ -101,7 +102,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   // 메시지 읽음 처리
   Future<void> _markAsRead() async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       await http.put(
@@ -119,24 +120,93 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   // Socket 연결
   Future<void> _connectSocket() async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
-      if (accessToken == null) return;
+      // 기존 소켓이 있으면 먼저 연결 끊기
+      if (_socket != null) {
+        print('🔄 기존 Socket 연결 해제 중...');
+        _socket!.disconnect();
+        _socket!.dispose();
+        _socket = null;
+      }
 
+      // 매번 최신 토큰 읽기
+      print('📖 [DEBUG] Storage에서 토큰 읽기 시작...');
+      print('📖 [DEBUG] Storage 인스턴스: ${secureStorage.hashCode}');
+      print('📖 [DEBUG] 키: $accessTokenKey');
+      
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      
+      print('📖 [DEBUG] 읽은 토큰: ${accessToken ?? "NULL"}');
+      if (accessToken != null) {
+        print('📖 [DEBUG] 토큰 전체: $accessToken');
+        // JWT 토큰 파싱하여 exp 확인
+        try {
+          final parts = accessToken.split('.');
+          if (parts.length == 3) {
+            final payload = parts[1];
+            // Base64 디코딩 (패딩 추가)
+            String normalizedPayload = payload.replaceAll('-', '+').replaceAll('_', '/');
+            while (normalizedPayload.length % 4 != 0) {
+              normalizedPayload += '=';
+            }
+            final decoded = utf8.decode(base64Decode(normalizedPayload));
+            print('📖 [DEBUG] 토큰 페이로드: $decoded');
+          }
+        } catch (e) {
+          print('⚠️ [DEBUG] 토큰 파싱 실패: $e');
+        }
+      }
+      
+      if (accessToken == null) {
+        print('❌ Socket 연결 실패: 토큰이 없습니다');
+        return;
+      }
+
+      print('🔑 Socket 연결 시도 - 토큰: ${accessToken.substring(0, 30)}...');
+
+      // 새로운 소켓 생성 (매번 새 토큰으로)
       _socket = IO.io(_baseUrl, <String, dynamic>{
         'transports': ['websocket'],
         'autoConnect': false,
-        'auth': {'token': accessToken},
+        'forceNew': true, // 강제로 새 연결 생성 (캐시 방지)
+        'query': {'token': accessToken},  // ✅ query 사용
       });
 
       _socket!.connect();
 
       _socket!.on('connect', (_) {
-        print('Socket 연결됨');
+        print('✅ Socket 연결 성공');
         _socket!.emit('join_room', {'room_id': widget.roomId});
       });
 
+      _socket!.on('connect_error', (error) {
+        print('❌ Socket 연결 에러: $error');
+      });
+
       _socket!.on('receive_message', (data) {
+        print('📨 receive_message 이벤트 수신: $data');
         final message = ChatMessage.fromJson(data);
+        
+        // 자신이 보낸 메시지인 경우
+        if (message.isMine) {
+          print('📨 자신이 보낸 메시지 수신 - 임시 메시지를 실제 메시지로 교체');
+          
+          // 임시 메시지를 실제 서버 메시지로 교체
+          if (mounted) {
+            setState(() {
+              // 가장 최근 메시지(임시 메시지)를 찾아서 교체
+              for (int i = _messages.length - 1; i >= 0; i--) {
+                if (_messages[i].isMine && _messages[i].content == message.content) {
+                  _messages[i] = message;
+                  print('📨 임시 메시지 교체 완료 - ID: ${message.id}');
+                  break;
+                }
+              }
+            });
+          }
+          return;
+        }
+        
+        print('📨 상대방 메시지 추가: ${message.content}');
         if (mounted) {
           setState(() {
             _messages.add(message);
@@ -191,10 +261,40 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
     final content = _messageController.text.trim();
     if (content.isEmpty || _socket == null || _isPartnerLeft) return;
 
+    print('📤 메시지 전송: $content');
+    
+    // Socket으로 전송
     _socket!.emit('send_message', {
       'room_id': widget.roomId,
       'content': content,
     });
+
+    // 즉시 UI에 추가 (낙관적 업데이트)
+    final tempMessage = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch, // 임시 ID
+      senderId: _myStudentNumber ?? '',
+      content: content,
+      isRead: false,
+      createdAt: DateTime.now(),
+      isMine: true,
+    );
+    
+    if (mounted) {
+      setState(() {
+        _messages.add(tempMessage);
+      });
+      
+      // 스크롤을 최하단으로
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    }
 
     _messageController.clear();
   }
@@ -223,7 +323,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
     if (confirm != true) return;
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final response = await http.delete(
@@ -245,10 +345,25 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.roomTitle),
-        actions: [
+    return PopScope(
+      canPop: true,
+      onPopInvoked: (didPop) {
+        if (didPop) {
+          // 뒤로가기 시 채팅방 목록을 새로고침하도록 신호 전송
+          // Navigator.pop은 이미 실행된 상태이므로 여기서는 아무것도 하지 않음
+        }
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: true, // 키보드가 올라올 때 화면 크기 조정
+        appBar: AppBar(
+          title: Text(widget.roomTitle),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () {
+              Navigator.pop(context, true); // true 반환하여 새로고침 신호
+            },
+          ),
+          actions: [
           PopupMenuButton<String>(
             onSelected: (value) {
               if (value == 'leave') {
@@ -310,7 +425,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
           _buildMessageInput(),
         ],
       ),
-    );
+    ),
+    ); // PopScope 닫기
   }
 
   // 날짜 구분선
@@ -402,22 +518,23 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
 
   // 메시지 입력창
   Widget _buildMessageInput() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 4,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
+    return SafeArea(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 4,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
               controller: _messageController,
               enabled: !_isPartnerLeft,
               decoration: InputDecoration(
@@ -445,6 +562,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
             color: const Color(0xFF1565C0),
           ),
         ],
+      ),
       ),
     );
   }

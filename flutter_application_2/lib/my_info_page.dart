@@ -1,15 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // 토큰 삭제를 위해 추가
-import 'package:http/http.dart' as http;                         // 서버 요청을 위해 추가
+import 'package:http/http.dart' as http;
+import 'utils/storage.dart'; // 통합 스토리지
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
 const String loginEndpoint = '/login';
 const String attendanceEndpoint = '/attendance';
-
-final _storage = const FlutterSecureStorage();
-final String _accessTokenKey = 'access_token';
-final String _refreshTokenKey = 'refresh_token';
 
 
 
@@ -33,7 +29,7 @@ class _MyInfoPageState extends State<MyInfoPage> {
   // 사용자 정보 로드
   Future<void> _loadUserInfo() async {
     try {
-      final accessToken = await _storage.read(key: _accessTokenKey);
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final response = await http.get(
@@ -67,8 +63,15 @@ class _MyInfoPageState extends State<MyInfoPage> {
     try {
       // 1. 서버에 로그아웃 요청 보내기 (선택적이지만 권장)
       //    서버가 refresh token을 무효화하는 등의 처리를 할 수 있습니다.
-      final accessToken = await _storage.read(key: _accessTokenKey);
-      final refreshToken = await _storage.read(key: _refreshTokenKey);
+      print('🗑️ [LOGOUT-DEBUG] Storage 인스턴스: ${secureStorage.hashCode}');
+      
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      final refreshToken = await secureStorage.read(key: refreshTokenKey);
+      final studentNumber = await secureStorage.read(key: studentNumberKey);
+      
+      print('🔓 로그아웃 시작 - 사용자: $studentNumber');
+      print('🗑️ [LOGOUT-DEBUG] 삭제할 토큰: $accessToken');
+      
       if (accessToken != null && refreshToken != null) {
         await http.post(
           Uri.parse('$baseUrl/logout'),
@@ -87,8 +90,20 @@ class _MyInfoPageState extends State<MyInfoPage> {
       debugPrint("로그아웃 요청 실패: $e");
     } finally {
       // 2. 로컬 저장소에 저장된 토큰 모두 삭제
-      await _storage.delete(key: _accessTokenKey);
-      await _storage.delete(key: _refreshTokenKey);
+      print('🗑️ [LOGOUT-DEBUG] 토큰 삭제 시작...');
+      
+      await secureStorage.delete(key: accessTokenKey);
+      await secureStorage.delete(key: refreshTokenKey);
+      await secureStorage.delete(key: studentNumberKey);
+      
+      // 삭제 후 확인
+      final checkToken = await secureStorage.read(key: accessTokenKey);
+      print('🗑️ [LOGOUT-DEBUG] 삭제 후 읽기: ${checkToken ?? "NULL (삭제 성공)"}');
+      if (checkToken != null) {
+        print('⚠️ [LOGOUT-DEBUG] 경고: 토큰이 삭제되지 않았습니다! $checkToken');
+      }
+      
+      print('✅ 로그아웃 완료 - 모든 토큰 삭제');
 
       // 3. 로그인 화면으로 이동 (mounted 체크 추가)
       if (context.mounted) {

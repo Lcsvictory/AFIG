@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 import 'qr_scan_page.dart';
 
 // 강의 데이터 모델 (home_tab.dart와 동일)
@@ -121,7 +121,6 @@ class QrInfoPage extends StatefulWidget {
 }
 
 class _QrInfoPageState extends State<QrInfoPage> {
-  final _storage = const FlutterSecureStorage();
   List<Lecture> _lectures = [];
   bool _isLoading = true;
   String _attendanceText = '출결 처리 전';
@@ -141,7 +140,7 @@ class _QrInfoPageState extends State<QrInfoPage> {
   // 현재 출석 상태 확인
   Future<void> _checkAttendanceStatus() async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       // 현재 강의 찾기
@@ -195,7 +194,7 @@ class _QrInfoPageState extends State<QrInfoPage> {
   // 서버에서 강의 정보 가져오기
   Future<void> _loadLectures() async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         if (mounted) {
           Navigator.of(context).pushReplacementNamed('/login');

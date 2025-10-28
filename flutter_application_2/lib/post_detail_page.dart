@@ -4,7 +4,7 @@ import 'models/board_models.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'utils/cookie_manager.dart';
@@ -25,7 +25,6 @@ class PostDetailPage extends StatefulWidget {
 }
 
 class _PostDetailPageState extends State<PostDetailPage> {
-  final _storage = const FlutterSecureStorage();
   final _commentController = TextEditingController();
   final _cookieManager = CookieManager();
   
@@ -55,7 +54,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     });
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         if (mounted) {
           Navigator.of(context).pushReplacementNamed('/login');
@@ -67,16 +66,11 @@ class _PostDetailPageState extends State<PostDetailPage> {
       if (_isFirstLoad || forceReload) {
         final serverUrl = 'http://lcsvictory.cloud:5250/posts/${widget.postId}';
         
-        // 쿠키를 포함한 헤더 생성 (최초 로드일 때만)
-        final headers = _isFirstLoad 
-            ? await _cookieManager.getHeadersWithCookies({
-                'Authorization': 'Bearer $accessToken',
-                'Content-Type': 'application/json',
-              })
-            : {
-                'Authorization': 'Bearer $accessToken',
-                'Content-Type': 'application/json',
-              };
+        // 항상 쿠키 포함 (조회수 증가 방지)
+        final headers = await _cookieManager.getHeadersWithCookies({
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        });
         
         final response = await http.get(
           Uri.parse(serverUrl),
@@ -146,7 +140,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     if (_post == null) return;
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final serverUrl = 'http://lcsvictory.cloud:5250/posts/${widget.postId}/like';
@@ -192,7 +186,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     if (content.isEmpty) return;
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final serverUrl = 'http://lcsvictory.cloud:5250/posts/${widget.postId}/comments';
@@ -226,7 +220,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     if (content.isEmpty || _editingComment == null) return;
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final serverUrl = 'http://lcsvictory.cloud:5250/comments/${_editingComment!.id}';
@@ -262,7 +256,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
   // 댓글 좋아요 토글
   Future<void> _toggleCommentLike(int commentId) async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final serverUrl = 'http://lcsvictory.cloud:5250/comments/$commentId/like';
@@ -276,7 +270,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
 
       if (response.statusCode == 200) {
         // 댓글 목록만 다시 불러오기
-        final token = await _storage.read(key: 'access_token');
+        final token = await secureStorage.read(key: accessTokenKey);
         if (token != null) {
           await _loadComments(token);
         }
@@ -289,6 +283,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: true, // 키보드가 올라올 때 화면 크기 조정
       appBar: AppBar(
         title: Text(_post?.category.displayName ?? '게시글'),
         actions: [
@@ -733,28 +728,24 @@ class _PostDetailPageState extends State<PostDetailPage> {
 
   // 댓글 입력
   Widget _buildCommentInput() {
-    return Container(
-      padding: const EdgeInsets.only(
-        left: 18,
-        right: 18,
-        top: 12,
-        bottom: 12,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 4,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 답글 작성 중 표시
-          if (_replyingTo != null)
+    return SafeArea(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 4,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 답글 작성 중 표시
+            if (_replyingTo != null)
             Container(
               padding: const EdgeInsets.all(8),
               margin: const EdgeInsets.only(bottom: 8),
@@ -845,28 +836,42 @@ class _PostDetailPageState extends State<PostDetailPage> {
           ),
         ],
       ),
+      ),
     );
   }
 
   // 쪽지 보내기 (채팅방 생성 또는 이동)
   Future<void> _sendMessage(String partnerId, int postId, int? commentId) async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
+      // 디버그 로그
+      print('🔍 [채팅방 생성] 요청 데이터:');
+      print('  - partner_id: $partnerId');
+      print('  - post_id: $postId');
+      print('  - comment_id: $commentId');
+
       // 채팅방 생성 또는 기존 채팅방 조회
+      final requestBody = {
+        'partner_id': partnerId,
+        'post_id': postId,
+        if (commentId != null) 'comment_id': commentId,
+      };
+      
+      print('📤 Request Body: ${jsonEncode(requestBody)}');
+
       final response = await http.post(
         Uri.parse('http://lcsvictory.cloud:5250/chat/rooms'),
         headers: {
           'Authorization': 'Bearer $accessToken',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({
-          'partner_id': partnerId,
-          'post_id': postId,
-          if (commentId != null) 'comment_id': commentId,
-        }),
+        body: jsonEncode(requestBody),
       ).timeout(const Duration(seconds: 10));
+
+      print('📥 Response Status: ${response.statusCode}');
+      print('📥 Response Body: ${utf8.decode(response.bodyBytes)}');
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -884,6 +889,21 @@ class _PostDetailPageState extends State<PostDetailPage> {
             ),
           );
         }
+      } else if (response.statusCode == 400) {
+        final errorData = jsonDecode(utf8.decode(response.bodyBytes));
+        final errorMessage = errorData['message'] ?? '채팅방 생성에 실패했습니다';
+        
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(errorMessage)),
+          );
+        }
+      } else if (response.statusCode == 403) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('나간 채팅방은 재입장할 수 없습니다')),
+          );
+        }
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -892,7 +912,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
         }
       }
     } catch (e) {
-      print('쪽지 보내기 에러: $e');
+      print('❌ 쪽지 보내기 에러: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('네트워크 오류가 발생했습니다')),
@@ -924,7 +944,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     if (confirm != true) return;
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final serverUrl = 'http://lcsvictory.cloud:5250/posts/${widget.postId}';
@@ -948,7 +968,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
   // 댓글 삭제
   Future<void> _deleteComment(int commentId) async {
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final serverUrl = 'http://lcsvictory.cloud:5250/comments/$commentId';

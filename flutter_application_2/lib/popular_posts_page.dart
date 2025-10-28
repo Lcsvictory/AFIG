@@ -3,7 +3,7 @@ import 'models/board_models.dart';
 import 'post_detail_page.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 
 class PopularPostsPage extends StatefulWidget {
   const PopularPostsPage({super.key});
@@ -13,7 +13,6 @@ class PopularPostsPage extends StatefulWidget {
 }
 
 class _PopularPostsPageState extends State<PopularPostsPage> {
-  final _storage = const FlutterSecureStorage();
   final _scrollController = ScrollController();
   
   List<Post> _posts = [];
@@ -59,7 +58,7 @@ class _PopularPostsPageState extends State<PopularPostsPage> {
     });
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         if (mounted) {
           Navigator.of(context).pushReplacementNamed('/login');

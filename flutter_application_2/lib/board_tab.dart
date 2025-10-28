@@ -7,7 +7,7 @@ import 'post_detail_page.dart';
 import 'popular_posts_page.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 
 class BoardTab extends StatefulWidget {
   const BoardTab({super.key});
@@ -17,7 +17,6 @@ class BoardTab extends StatefulWidget {
 }
 
 class _BoardTabState extends State<BoardTab> {
-  final _storage = const FlutterSecureStorage();
   List<Post> _popularPosts = [];
   Map<BoardCategory, Post?> _latestPosts = {};
   bool _isLoading = true;
@@ -35,7 +34,7 @@ class _BoardTabState extends State<BoardTab> {
     });
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         if (mounted) {
           Navigator.of(context).pushReplacementNamed('/login');

@@ -5,17 +5,15 @@ import 'board_tab.dart'; // 게시판 탭 추가
 import 'chat_tab.dart'; // 채팅 탭 추가
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
-import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // flutter_secure_storage import
 import 'my_info_page.dart';
 import 'search_page.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
 const String loginEndpoint = '/login';
 const String attendanceEndpoint = '/attendance';
 
-const String _accessTokenKey = 'access_token';
-const String _refreshTokenKey = 'refresh_token';
 // 이 부분 수정 금지
 void main() {
   runApp(const InhatcAttendanceApp());
@@ -59,7 +57,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _obscure = true;
   bool _isLoading = false; // 로딩 상태를 관리할 변수
-  final _storage = const FlutterSecureStorage();
 
   @override
   void dispose() {
@@ -110,8 +107,23 @@ class _LoginScreenState extends State<LoginScreen> {
         final String? refreshToken = responseBody['refresh_token'];
 
         if (accessToken != null && refreshToken != null) {
-          await _storage.write(key: _accessTokenKey, value: accessToken);
-          await _storage.write(key: _refreshTokenKey, value: refreshToken);
+          print('💾 [LOGIN-DEBUG] Storage 인스턴스: ${secureStorage.hashCode}');
+          print('💾 [LOGIN-DEBUG] 저장 시작 - 사용자: ${_idController.text}');
+          print('💾 [LOGIN-DEBUG] 저장할 토큰 전체: $accessToken');
+          
+          await secureStorage.write(key: accessTokenKey, value: accessToken);
+          await secureStorage.write(key: refreshTokenKey, value: refreshToken);
+          await secureStorage.write(key: studentNumberKey, value: _idController.text); // 학번도 저장
+          
+          // 저장 후 바로 읽어서 확인
+          final savedToken = await secureStorage.read(key: accessTokenKey);
+          print('💾 [LOGIN-DEBUG] 저장 후 읽기 확인: ${savedToken == accessToken ? "✅ 일치" : "❌ 불일치"}');
+          if (savedToken != accessToken) {
+            print('⚠️ [LOGIN-DEBUG] 저장된 토큰: $savedToken');
+            print('⚠️ [LOGIN-DEBUG] 원본 토큰: $accessToken');
+          }
+          
+          print('✅ 로그인 성공 - 사용자: ${_idController.text}, 토큰: ${accessToken.substring(0, 30)}...');
           if (mounted){
             Navigator.of(context).pushReplacementNamed('/home');
           }

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'models/board_models.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 
@@ -21,7 +21,6 @@ class PostCreatePage extends StatefulWidget {
 }
 
 class _PostCreatePageState extends State<PostCreatePage> {
-  final _storage = const FlutterSecureStorage();
   final _titleController = TextEditingController();
   final _contentController = TextEditingController();
   final _picker = ImagePicker();
@@ -70,8 +69,8 @@ class _PostCreatePageState extends State<PostCreatePage> {
         final fileSize = await file.length();
         
         // 3MB = 3 * 1024 * 1024 bytes
-        if (fileSize > 3 * 1024 * 1024) {
-          _showError('각 이미지는 3MB 이하여야 합니다.');
+        if (fileSize > 10 * 1024 * 1024) {
+          _showError('각 이미지는 10MB 이하여야 합니다.');
           continue;
         }
 
@@ -118,7 +117,7 @@ class _PostCreatePageState extends State<PostCreatePage> {
     });
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         if (mounted) {
           Navigator.of(context).pushReplacementNamed('/login');
@@ -327,7 +326,7 @@ class _PostCreatePageState extends State<PostCreatePage> {
                   ),
                   SizedBox(height: 8),
                   Text(
-                    '• 이미지는 최대 10장, 각 3MB 이하',
+                    '• 이미지는 최대 10장, 각 10MB 이하',
                     style: TextStyle(fontSize: 13),
                   ),
                   Text(

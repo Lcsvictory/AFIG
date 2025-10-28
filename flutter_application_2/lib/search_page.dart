@@ -3,7 +3,7 @@ import 'models/board_models.dart';
 import 'post_detail_page.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'utils/storage.dart'; // 통합 스토리지
 
 class SearchPage extends StatefulWidget {
   final String? initialQuery;
@@ -20,7 +20,6 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> {
-  final _storage = const FlutterSecureStorage();
   final _searchController = TextEditingController();
   
   List<Post> _searchResults = [];
@@ -53,7 +52,7 @@ class _SearchPageState extends State<SearchPage> {
     });
 
     try {
-      final accessToken = await _storage.read(key: 'access_token');
+      final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) {
         if (mounted) {
           Navigator.of(context).pushReplacementNamed('/login');
