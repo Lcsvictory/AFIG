@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'home_tab.dart'; // 메인화면 분리
 import 'board_tab.dart'; // 게시판 탭 추가
+import 'chat_tab.dart'; // 채팅 탭 추가
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // flutter_secure_storage import
@@ -337,7 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
       const HomeTab(), // 외부 파일에서 import
       const Center(child: Text('시간표', style: TextStyle(fontSize: 24))), // TODO: 시간표 페이지
       const BoardTab(), // 게시판 탭
-      const Center(child: Text('채팅', style: TextStyle(fontSize: 24))), // TODO: 채팅 페이지
+      const ChatTab(), // 채팅 탭
     ];
 
     return Scaffold(

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'models/board_models.dart';
 import 'board_category_page.dart';
-import 'search_page.dart';
-import 'my_info_page.dart';
+// import 'search_page.dart';
+// import 'my_info_page.dart';
 import 'post_detail_page.dart';
 import 'popular_posts_page.dart';
 import 'dart:convert';

@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'utils/cookie_manager.dart';
 import 'post_create_page.dart';
 import 'search_page.dart';
+import 'chat_room_page.dart';
 
 class PostDetailPage extends StatefulWidget {
   final int postId;
@@ -291,6 +292,13 @@ class _PostDetailPageState extends State<PostDetailPage> {
       appBar: AppBar(
         title: Text(_post?.category.displayName ?? '게시글'),
         actions: [
+          // 쪽지 아이콘 (내 글이 아닐 때만)
+          if (_post?.isMine == false)
+            IconButton(
+              icon: const Icon(Icons.mail_outline),
+              onPressed: () => _sendMessage(_post!.authorId, _post!.id, null),
+              tooltip: '쪽지 보내기',
+            ),
           if (_post?.isMine == true)
             PopupMenuButton<String>(
               onSelected: (value) async {
@@ -615,6 +623,20 @@ class _PostDetailPageState extends State<PostDetailPage> {
                             color: Colors.black54,
                           ),
                         ),
+                        const Spacer(),
+                        // 쪽지 아이콘 (내 댓글이 아닐 때만)
+                        if (!comment.isMine && !comment.isDeleted)
+                          IconButton(
+                            icon: const Icon(Icons.mail_outline, size: 18),
+                            onPressed: () => _sendMessage(
+                              comment.authorId,
+                              _post!.id,
+                              comment.id,
+                            ),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            tooltip: '쪽지 보내기',
+                          ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -824,6 +846,59 @@ class _PostDetailPageState extends State<PostDetailPage> {
         ],
       ),
     );
+  }
+
+  // 쪽지 보내기 (채팅방 생성 또는 이동)
+  Future<void> _sendMessage(String partnerId, int postId, int? commentId) async {
+    try {
+      final accessToken = await _storage.read(key: 'access_token');
+      if (accessToken == null) return;
+
+      // 채팅방 생성 또는 기존 채팅방 조회
+      final response = await http.post(
+        Uri.parse('http://lcsvictory.cloud:5250/chat/rooms'),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'partner_id': partnerId,
+          'post_id': postId,
+          if (commentId != null) 'comment_id': commentId,
+        }),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        final roomId = data['room_id'];
+        final roomTitle = data['title'];
+
+        if (mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ChatRoomPage(
+                roomId: roomId,
+                roomTitle: roomTitle,
+              ),
+            ),
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('채팅방 생성에 실패했습니다')),
+          );
+        }
+      }
+    } catch (e) {
+      print('쪽지 보내기 에러: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('네트워크 오류가 발생했습니다')),
+        );
+      }
+    }
   }
 
   // 게시글 삭제
