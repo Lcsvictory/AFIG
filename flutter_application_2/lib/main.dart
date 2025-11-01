@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'home_tab.dart'; // 메인화면 분리
 import 'board_tab.dart'; // 게시판 탭 추가
 import 'chat_tab.dart'; // 채팅 탭 추가
+import 'timetable_tab.dart'; // 시간표 탭 추가
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
 import 'my_info_page.dart';
@@ -348,7 +349,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final pages = [
       const HomeTab(), // 외부 파일에서 import
-      const Center(child: Text('시간표', style: TextStyle(fontSize: 24))), // TODO: 시간표 페이지
+      const TimetableTab(), // 시간표 탭
       const BoardTab(), // 게시판 탭
       const ChatTab(), // 채팅 탭
     ];
@@ -398,6 +399,15 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const Spacer(),
 
+              // 시간표 탭(인덱스 1)일 때만 연필 아이콘 표시
+              if (_currentIndex == 1)
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, color: Colors.black87, size: 26),
+                  onPressed: () {
+                    // TODO: 학기 변경 기능
+                  },
+                  splashRadius: 22,
+                ),
               // 게시판 탭(인덱스 2)일 때만 검색 아이콘 표시
               if (_currentIndex == 2)
                 IconButton(

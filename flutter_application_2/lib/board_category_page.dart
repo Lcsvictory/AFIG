@@ -208,51 +208,22 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
     );
   }
 
-  // 필터 바 (정렬 + 글 작성)
+  // 필터 바 (정렬만)
   Widget _buildFilterBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(right: 18, top: 0, bottom: 0),
       child: Row(
         children: [
-          // 글 작성 버튼
-          ElevatedButton(
-            onPressed: () async {
-              final result = await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PostCreatePage(category: widget.category),
-                ),
-              );
-              
-              if (result == true) {
-                _loadPosts(refresh: true);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFE0E0E0),
-              foregroundColor: Colors.black87,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-            child: const Text('글 작성'),
-          ),
           const Spacer(),
           
-          // 정렬 드롭다운
+          // 정렬 드롭다운 (글씨 크기 20% 축소)
           DropdownButton<SortOption>(
             value: _sortOption,
             underline: const SizedBox(),
+            style: const TextStyle(
+              fontSize: 13.6, // 기본 17에서 20% 감소
+              color: Colors.black87,
+            ),
             items: SortOption.values.map((option) {
               return DropdownMenuItem(
                 value: option,

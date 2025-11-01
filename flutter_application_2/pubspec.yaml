@@ -37,6 +37,7 @@ dependencies:
   image_picker: ^1.0.7  # 이미지 선택
   path_provider: ^2.1.1  # 파일 경로
   dio: ^5.4.0  # 파일 다운로드
+  file_picker: ^8.1.4  # 파일 선택
   socket_io_client: ^2.0.3+1  # Flask-SocketIO 연동
   flutter_local_notifications: ^17.0.0  # 푸시 알림
   timeago: ^3.6.1  # 시간 표시

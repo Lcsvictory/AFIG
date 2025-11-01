@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'qr_info_page.dart'; // ✅ 중간 안내 페이지 임포트
 import 'my_info_page.dart'; // 내 정보 페이지 임포트 추가
+import 'lecture_detail_page.dart'; // 과목 상세 페이지 임포트 추가
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'utils/storage.dart'; // 통합 스토리지
@@ -140,6 +141,7 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> {
   List<Lecture> _lectures = [];
   bool _isLoading = true;
+  Lecture? _nextLecture; // 다음 강의 캐시
 
   @override
   void initState() {
@@ -368,10 +370,10 @@ class _HomeTabState extends State<HomeTab> {
   // 강의 정보 위젯 빌드
   Widget _buildLectureInfo() {
     print('_buildLectureInfo 호출됨. 강의 수: ${_lectures.length}');
-    final nextLecture = _getNextLecture();
-    print('다음 강의: ${nextLecture?.name ?? '없음'}');
+    _nextLecture = _getNextLecture(); // 클래스 필드에 저장
+    print('다음 강의: ${_nextLecture?.name ?? '없음'}');
     
-    if (nextLecture == null) {
+    if (_nextLecture == null) {
       return const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -394,39 +396,19 @@ class _HomeTabState extends State<HomeTab> {
       );
     }
 
-    // 과제 마감일 포맷팅
-    String? formattedDueDate;
-    if (nextLecture.nearestAssignment?.dueDate != null) {
-      final dueDate = nextLecture.nearestAssignment!.dueDate!;
-      final now = DateTime.now();
-      final difference = dueDate.difference(now);
-      
-      if (difference.inDays > 0) {
-        formattedDueDate = '${difference.inDays}일 후 마감';
-      } else if (difference.inHours > 0) {
-        formattedDueDate = '${difference.inHours}시간 후 마감';
-      } else if (difference.inMinutes > 0) {
-        formattedDueDate = '${difference.inMinutes}분 후 마감';
-      } else if (difference.isNegative) {
-        formattedDueDate = '마감됨';
-      } else {
-        formattedDueDate = '곧 마감';
-      }
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Text(nextLecture.professorName, style: const TextStyle(fontSize: 15)),
+            Text(_nextLecture!.professorName, style: const TextStyle(fontSize: 15)),
             const Spacer(),
-            Text(nextLecture.schedule, style: const TextStyle(fontSize: 15)),
+            Text(_nextLecture!.schedule, style: const TextStyle(fontSize: 15)),
           ],
         ),
         const SizedBox(height: 2),
         Text(
-          nextLecture.name,
+          _nextLecture!.name,
           style: const TextStyle(
             fontWeight: FontWeight.w700,
             fontSize: 17,
@@ -434,11 +416,11 @@ class _HomeTabState extends State<HomeTab> {
         ),
         const SizedBox(height: 2),
         // 과제 설명
-        if (nextLecture.nearestAssignment?.description != null && nextLecture.nearestAssignment!.description.isNotEmpty)
+        if (_nextLecture!.nearestAssignment?.description != null && _nextLecture!.nearestAssignment!.description.isNotEmpty)
           Text(
-            nextLecture.nearestAssignment!.description.length > 30 
-                ? '${nextLecture.nearestAssignment!.description.substring(0, 30)}...'
-                : nextLecture.nearestAssignment!.description,
+            _nextLecture!.nearestAssignment!.description.length > 30 
+                ? '${_nextLecture!.nearestAssignment!.description.substring(0, 30)}...'
+                : _nextLecture!.nearestAssignment!.description,
             style: const TextStyle(
               fontSize: 14,
               color: Colors.black54,
@@ -452,20 +434,6 @@ class _HomeTabState extends State<HomeTab> {
               color: Colors.black54,
             ),
           ),
-        // 과제 마감일 표시
-        if (formattedDueDate != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            formattedDueDate,
-            style: TextStyle(
-              fontSize: 13,
-              // color: nextLecture.nearestAssignment!.dueDate!.difference(DateTime.now()).inDays <= 1 
-              //     ? Colors.red.shade600  // 1일 이하 남으면 빨간색
-              //     : Colors.orange.shade700, // 그 외에는 주황색
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -528,24 +496,37 @@ class _HomeTabState extends State<HomeTab> {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  // 시간표 카드
+                  // 시간표 카드 (클릭 가능)
                   Expanded(
-                    child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF3F4F6),
+                    child: Material(
+                      color: const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: _isLoading
-                          ? const Center(
-                              child: SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                        onTap: () {
+                          // 다음 강의가 있으면 과목 상세 페이지 표시
+                          if (_nextLecture != null) {
+                            showDialog(
+                              context: context,
+                              builder: (context) => LectureDetailPage(
+                                lectureId: _nextLecture!.id,
                               ),
-                            )
-                          : _buildLectureInfo(),
+                            );
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          child: _isLoading
+                              ? const Center(
+                                  child: SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                                )
+                              : _buildLectureInfo(),
+                        ),
+                      ),
                     ),
                   ),
                 ],

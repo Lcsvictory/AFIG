@@ -164,6 +164,7 @@ class _MyInfoPageState extends State<MyInfoPage> {
                         _buildInfoRow('학과', _userInfo?['major']),
                         _buildInfoRow('학년', '${_userInfo?['grade'] ?? '-'}학년'),
                         _buildInfoRow('학적 상태', _userInfo?['academic_status']),
+                        _buildInfoRow('필요 년수', '${_userInfo?['degree_type']}년제'),
                         _buildInfoRow('입학일', _userInfo?['admission_date']),
                       ]),
                       
