@@ -331,11 +331,20 @@ class GradeData {
     return semesters.fold(0.0, (sum, semester) => sum + semester.totalCredits);
   }
   
-  // 전체 백분율: 각 학기의 백분율 평균 (서버 계산 값 사용)
+  // 전체 백분율: P/NP 과목을 제외한 전체 평균 백분율
   double get totalPercentage {
-    if (semesters.isEmpty) return 0.0;
-    final sumPercentage = semesters.fold(0.0, (sum, semester) => sum + semester.percentage);
-    return sumPercentage / semesters.length;
+    // 모든 학기의 모든 과목 중 백분율이 있는 것만 추출
+    final allCoursesWithPercentile = semesters
+        .expand((semester) => semester.courses)
+        .where((course) => course.percentile != null)
+        .toList();
+    
+    if (allCoursesWithPercentile.isEmpty) return 0.0;
+    
+    final sumPercentile = allCoursesWithPercentile
+        .fold(0.0, (sum, course) => sum + course.percentile!);
+    
+    return sumPercentile / allCoursesWithPercentile.length;
   }
 
   factory GradeData.fromJson(Map<String, dynamic> json) {
@@ -367,15 +376,29 @@ class SemesterGrade {
   // 학기 요약 정보 getter 추가
   double get totalCredits => summary.totalCredits; // 신청 학점
   
-  // 이수 학점: 성적이 부여된 과목만 계산 (grade가 null이 아니고 빈 문자열이 아닌 경우)
+  // 이수 학점: 성적이 부여된 과목만 계산 (P/NP 과목 중 NP는 제외)
   double get completedCredits {
     return courses
-        .where((course) => course.grade.isNotEmpty)
+        .where((course) => 
+            course.grade.isNotEmpty && 
+            course.grade != 'NP' && 
+            course.grade != 'F')
         .fold(0.0, (sum, course) => sum + course.credits);
   }
   
-  // 백분율: 서버에서 계산된 값 사용
-  double get percentage => summary.percentage;
+  // 백분율: P/NP 과목을 제외하고 재계산
+  double get percentage {
+    final gradesWithPercentile = courses
+        .where((course) => course.percentile != null)
+        .toList();
+    
+    if (gradesWithPercentile.isEmpty) return 0.0;
+    
+    final sumPercentile = gradesWithPercentile
+        .fold(0.0, (sum, course) => sum + course.percentile!);
+    
+    return sumPercentile / gradesWithPercentile.length;
+  }
 
   factory SemesterGrade.fromJson(Map<String, dynamic> json) {
     return SemesterGrade(
@@ -395,6 +418,7 @@ class Course {
   final int credits;
   final String grade; // "A+", "P", "F" 등
   final double? gradePoint;
+  final double? percentile; // 백분율 필드 추가
 
   Course({
     required this.subjectName,
@@ -402,6 +426,7 @@ class Course {
     required this.credits,
     required this.grade,
     this.gradePoint,
+    this.percentile,
   });
 
   // isElective getter 추가 (교양 여부)
@@ -415,6 +440,9 @@ class Course {
       grade: json['grade'] ?? '',
       gradePoint: json['grade_point'] != null 
           ? (json['grade_point'] as num).toDouble() 
+          : null,
+      percentile: json['percentile'] != null
+          ? (json['percentile'] as num).toDouble()
           : null,
     );
   }

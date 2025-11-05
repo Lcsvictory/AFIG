@@ -47,6 +47,41 @@ class _PostDetailPageState extends State<PostDetailPage> {
     super.dispose();
   }
 
+  // 시간 차이 계산 함수
+  String _formatTimeAgo(DateTime dateTime) {
+    final now = DateTime.now();
+    final difference = now.difference(dateTime);
+
+    // 1분 이내만 "방금 전"
+    if (difference.inSeconds < 60) {
+      return '방금 전';
+    }
+    
+    // 그 외는 실제 날짜/시간 표시
+    final year = dateTime.year;
+    final month = dateTime.month;
+    final day = dateTime.day;
+    final hour = dateTime.hour;
+    final minute = dateTime.minute.toString().padLeft(2, '0');
+    
+    // 오늘이면 시간만 표시
+    if (now.year == year && now.month == month && now.day == day) {
+      final isPM = hour >= 12;
+      final displayHour = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
+      return '오${isPM ? "후" : "전"} $displayHour:$minute';
+    }
+    
+    // 올해면 월/일 시간 표시
+    if (now.year == year) {
+      final isPM = hour >= 12;
+      final displayHour = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
+      return '$month/$day 오${isPM ? "후" : "전"} $displayHour:$minute';
+    }
+    
+    // 작년 이전이면 년/월/일 표시
+    return '$year/$month/$day';
+  }
+
   // 게시글 상세 정보 로드
   Future<void> _loadPostDetail({bool forceReload = false}) async {
     setState(() {
@@ -610,29 +645,28 @@ class _PostDetailPageState extends State<PostDetailPage> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        // 수정됨 표시 (createdAt과 updatedAt이 다르면)
+                        if (comment.updatedAt != null && 
+                            comment.updatedAt!.isAfter(comment.createdAt))
+                          const Padding(
+                            padding: EdgeInsets.only(left: 4),
+                            child: Text(
+                              '(수정됨)',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.black45,
+                              ),
+                            ),
+                          ),
                         const SizedBox(width: 8),
                         Text(
-                          '방금 전', // TODO: 시간 계산
+                          _formatTimeAgo(comment.createdAt),
                           style: const TextStyle(
                             fontSize: 12,
                             color: Colors.black54,
                           ),
                         ),
-                        const Spacer(),
-                        // 쪽지 아이콘 (내 댓글이 아닐 때만)
-                        if (!comment.isMine && !comment.isDeleted)
-                          IconButton(
-                            icon: const Icon(Icons.mail_outline, size: 18),
-                            onPressed: () => _sendMessage(
-                              comment.authorId,
-                              _post!.id,
-                              comment.id,
-                            ),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            tooltip: '쪽지 보내기',
-                          ),
-                      ],
+                        ],
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -694,18 +728,38 @@ class _PostDetailPageState extends State<PostDetailPage> {
                   ],
                 ),
               ),
-              Column(
+              // 쪽지 아이콘과 추천 버튼을 한 줄로 표시
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  IconButton(
-                    icon: Icon(
+                  // 쪽지 아이콘 (내 댓글이 아닐 때만)
+                  if (!comment.isMine && !comment.isDeleted)
+                    GestureDetector(
+                      onTap: () => _sendMessage(
+                        comment.authorId,
+                        _post!.id,
+                        comment.id,
+                      ),
+                      child: const Padding(
+                        padding: EdgeInsets.only(right: 12),
+                        child: Icon(
+                          Icons.mail_outline,
+                          size: 18,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ),
+                  // 좋아요 버튼
+                  GestureDetector(
+                    onTap: () => _toggleCommentLike(comment.id),
+                    child: Icon(
                       comment.isLikedByMe ? Icons.thumb_up : Icons.thumb_up_outlined,
                       size: 18,
                       color: comment.isLikedByMe ? Colors.blue : Colors.black54,
                     ),
-                    onPressed: () => _toggleCommentLike(comment.id),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
                   ),
+                  const SizedBox(width: 4),
                   Text(
                     '${comment.likeCount}',
                     style: TextStyle(

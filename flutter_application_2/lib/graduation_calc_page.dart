@@ -88,12 +88,53 @@ class _GraduationCalcPageState extends State<GraduationCalcPage> {
     );
   }
 
+  // 학기 텍스트 변환 함수
+  String _formatSemester(int year, String semester) {
+    switch (semester.toLowerCase()) {
+      case '1':
+        return '$year년 1학기';
+      case '2':
+        return '$year년 2학기';
+      case 'summer':
+        return '$year년 하계 계절학기';
+      case 'winter':
+        return '$year년 동계 계절학기';
+      default:
+        return '$year년 $semester';
+    }
+  }
+
+  // 학기 정렬 순서 반환 (1학기=1, 하계=2, 2학기=3, 동계=4)
+  int _getSemesterOrder(String semester) {
+    switch (semester.toLowerCase()) {
+      case '1':
+        return 1;
+      case 'summer':
+        return 2;
+      case '2':
+        return 3;
+      case 'winter':
+        return 4;
+      default:
+        return 0;
+    }
+  }
+
   Widget _buildContent() {
     if (_gradeData == null) {
       return const Expanded(
         child: Center(child: Text('성적 정보를 불러올 수 없습니다')),
       );
     }
+
+    // 학기를 최신순으로 정렬 (연도 내림차순, 같은 연도면 학기 순서 내림차순)
+    final sortedSemesters = List<SemesterGrade>.from(_gradeData!.semesters)
+      ..sort((a, b) {
+        if (a.year != b.year) {
+          return b.year.compareTo(a.year); // 연도 내림차순
+        }
+        return _getSemesterOrder(b.semester).compareTo(_getSemesterOrder(a.semester)); // 학기 순서 내림차순
+      });
 
     return Expanded(
       child: Column(
@@ -104,7 +145,7 @@ class _GraduationCalcPageState extends State<GraduationCalcPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ..._gradeData!.semesters.map((semester) {
+                  ...sortedSemesters.map((semester) {
                     return _buildSemesterCard(semester);
                   }),
                 ],
@@ -128,7 +169,7 @@ class _GraduationCalcPageState extends State<GraduationCalcPage> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              '${semester.year}년 ${semester.semester}',
+              _formatSemester(semester.year, semester.semester),
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,

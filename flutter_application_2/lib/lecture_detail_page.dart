@@ -97,7 +97,7 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                '과목 정보',
+                '강의 정보',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -163,13 +163,14 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
         children: [
           _buildInfoRow(lecture.subjectName, lecture.schedule),
           const SizedBox(height: 4),
-          Text(
-            lecture.classroom,
-            style: TextStyle(
-              fontSize: 13,
-              color: Colors.grey.shade700,
-            ),
-          ),
+          _buildInfoRow("강의실", lecture.classroom),
+          // Text(
+          //   lecture.classroom,
+          //   style: TextStyle(
+          //     fontSize: 13,
+          //     color: Colors.grey.shade700,
+          //   ),
+          // ),
         ],
       ),
     );
@@ -245,56 +246,37 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
     // 과거 과제: 오래된 순 정렬 (가장 오래된 것이 왼쪽)
     pastAssignments.sort((a, b) => a.dueDate.compareTo(b.dueDate));
 
-    // 현재/미래 과제가 없으면 "과제 정보가 없습니다" 표시
-    if (futureAssignments.isEmpty) {
-      return Column(
-        children: [
-          Container(
-            height: 300,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: const Center(
-              child: Text(
-                '과제 정보가 없습니다.',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Colors.black54,
-                ),
-              ),
+    // 모든 과제가 없으면 "과제 정보가 없습니다" 표시 (슬라이드 불가)
+    if (futureAssignments.isEmpty && pastAssignments.isEmpty) {
+      return Container(
+        height: 300,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade50,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: const Center(
+          child: Text(
+            '과제 정보가 없습니다.',
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.black54,
             ),
           ),
-          if (pastAssignments.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.arrow_back, size: 14, color: Colors.grey.shade600),
-                  const SizedBox(width: 4),
-                  Text(
-                    '왼쪽으로 스와이프하여 이전 과제 보기',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.grey.shade600,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
+        ),
       );
     }
 
     // 모든 과제를 하나의 리스트로 합침 (과거 과제 + 미래 과제)
     final allAssignments = [...pastAssignments, ...futureAssignments];
     
-    // 초기 페이지: 미래 과제가 시작되는 인덱스 (과거 과제 개수)
-    final initialPage = pastAssignments.length;
+    // 초기 페이지 설정
+    // - 미래 과제가 있으면: 미래 과제의 첫 번째 (과거 과제 개수)
+    // - 미래 과제가 없고 과거 과제만 있으면: 과거 과제의 마지막
+    final initialPage = futureAssignments.isNotEmpty 
+        ? pastAssignments.length 
+        : allAssignments.length - 1;
 
     // PageView로 페이지 단위 슬라이드
     return Column(
@@ -571,12 +553,12 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 60,
+            width: 100,
             child: Text(
               label,
               style: TextStyle(
                 fontSize: 13,
-                color: Colors.grey.shade600,
+                color: Colors.black,
               ),
             ),
           ),

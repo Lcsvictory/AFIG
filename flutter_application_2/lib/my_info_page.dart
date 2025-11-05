@@ -19,11 +19,133 @@ class MyInfoPage extends StatefulWidget {
 class _MyInfoPageState extends State<MyInfoPage> {
   Map<String, dynamic>? _userInfo;
   bool _isLoading = true;
+  bool _isEditMode = false;
+  
+  // 편집용 컨트롤러
+  final TextEditingController _nicknameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _parentsNameController = TextEditingController();
+  final TextEditingController _parentsPhoneController = TextEditingController();
+  final TextEditingController _accountNumberController = TextEditingController();
+  int? _isAnonymous;
 
   @override
   void initState() {
     super.initState();
     _loadUserInfo();
+  }
+
+  @override
+  void dispose() {
+    _nicknameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _addressController.dispose();
+    _parentsNameController.dispose();
+    _parentsPhoneController.dispose();
+    _accountNumberController.dispose();
+    super.dispose();
+  }
+
+  // 전화번호 포맷팅 함수 (010-1234-5678)
+  String _formatPhoneNumber(String? phone) {
+    if (phone == null || phone.isEmpty) return '-';
+    
+    // 숫자만 추출
+    String numbers = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    
+    // 11자리 전화번호인 경우 (010-1234-5678)
+    if (numbers.length == 11) {
+      return '${numbers.substring(0, 3)}-${numbers.substring(3, 7)}-${numbers.substring(7)}';
+    }
+    // 10자리 전화번호인 경우 (02-1234-5678)
+    else if (numbers.length == 10) {
+      return '${numbers.substring(0, 2)}-${numbers.substring(2, 6)}-${numbers.substring(6)}';
+    }
+    // 9자리 이하인 경우 (지역번호 포함 일반 전화)
+    else if (numbers.length == 9) {
+      return '${numbers.substring(0, 2)}-${numbers.substring(2, 5)}-${numbers.substring(5)}';
+    }
+    
+    // 그 외의 경우 원본 반환
+    return phone;
+  }
+
+  // 편집 모드 시작
+  void _startEditMode() {
+    if (_userInfo != null) {
+      setState(() {
+        _isEditMode = true;
+        _nicknameController.text = _userInfo?['nickname'] ?? '';
+        _emailController.text = _userInfo?['email'] ?? '';
+        _phoneController.text = _userInfo?['phone_number'] ?? '';
+        _addressController.text = _userInfo?['address'] ?? '';
+        _parentsNameController.text = _userInfo?['parents_name'] ?? '';
+        _parentsPhoneController.text = _userInfo?['parents_phone_number'] ?? '';
+        _accountNumberController.text = _userInfo?['account_number'] ?? '';
+        _isAnonymous = _userInfo?['is_anonymous'] == 1 || _userInfo?['is_anonymous'] == true ? 1 : 0;
+      });
+    }
+  }
+
+  // 편집 취소
+  void _cancelEdit() {
+    setState(() {
+      _isEditMode = false;
+    });
+  }
+
+  // 정보 저장
+  Future<void> _saveUserInfo() async {
+    try {
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      if (accessToken == null) return;
+
+      final response = await http.put(
+        Uri.parse('$baseUrl/students/me'),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'nickname': _nicknameController.text,
+          'email': _emailController.text,
+          'phone_number': _phoneController.text,
+          'address': _addressController.text,
+          'parents_name': _parentsNameController.text,
+          'parents_phone_number': _parentsPhoneController.text,
+          'account_number': _accountNumberController.text,
+          'is_anonymous': _isAnonymous,
+        }),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('정보가 수정되었습니다.')),
+          );
+          setState(() {
+            _isEditMode = false;
+          });
+          await _loadUserInfo();
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('정보 수정에 실패했습니다.')),
+          );
+        }
+      }
+    } catch (e) {
+      print('정보 수정 에러: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('네트워크 오류가 발생했습니다.')),
+        );
+      }
+    }
   }
 
   // 사용자 정보 로드
@@ -42,6 +164,16 @@ class _MyInfoPageState extends State<MyInfoPage> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
+        
+        // 디버그: 서버 응답 확인
+        print('📋 서버 응답 데이터: $data');
+        print('📋 학과 필드 확인 - department: ${data['department']}, major: ${data['major']}');
+        
+        // department 필드가 없으면 major 필드 사용 (하위 호환성)
+        if (data['department'] == null && data['major'] != null) {
+          data['department'] = data['major'];
+        }
+        
         if (mounted) {
           setState(() {
             _userInfo = data;
@@ -116,7 +248,27 @@ class _MyInfoPageState extends State<MyInfoPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('내 정보')),
+      appBar: AppBar(
+        title: Text(_isEditMode ? '내 정보 수정' : '내 정보'),
+        actions: _isEditMode
+            ? [
+                TextButton(
+                  onPressed: _cancelEdit,
+                  child: const Text(
+                    '취소',
+                    style: TextStyle(color: Colors.black),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _saveUserInfo,
+                  child: const Text(
+                    '저장',
+                    style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ]
+            : null,
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -146,13 +298,32 @@ class _MyInfoPageState extends State<MyInfoPage> {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              _userInfo?['nickname'] ?? '닉네임 없음',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                color: Colors.black54,
-                              ),
-                            ),
+                            // 닉네임 편집 가능
+                            _isEditMode
+                                ? Container(
+                                    width: 200,
+                                    child: TextField(
+                                      controller: _nicknameController,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        color: Colors.black87,
+                                      ),
+                                      decoration: const InputDecoration(
+                                        isDense: true,
+                                        contentPadding: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                                        border: OutlineInputBorder(),
+                                        hintText: '닉네임',
+                                      ),
+                                    ),
+                                  )
+                                : Text(
+                                    _userInfo?['nickname'] ?? '닉네임 없음',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      color: Colors.black54,
+                                    ),
+                                  ),
                           ],
                         ),
                       ),
@@ -160,59 +331,91 @@ class _MyInfoPageState extends State<MyInfoPage> {
                       
                       // 기본 정보
                       _buildInfoSection('기본 정보', [
-                        _buildInfoRow('학번', _userInfo?['student_number']),
-                        _buildInfoRow('학과', _userInfo?['major']),
-                        _buildInfoRow('학년', '${_userInfo?['grade'] ?? '-'}학년'),
-                        _buildInfoRow('학적 상태', _userInfo?['academic_status']),
-                        _buildInfoRow('필요 년수', '${_userInfo?['degree_type']}년제'),
-                        _buildInfoRow('입학일', _userInfo?['admission_date']),
+                        _buildInfoRow('학번', _userInfo?['student_number'], isEditable: false),
+                        _buildInfoRow('학과', _userInfo?['department'], isEditable: false),
+                        _buildInfoRow('학년', '${_userInfo?['grade'] ?? '-'}학년', isEditable: false),
+                        _buildInfoRow('학적 상태', _userInfo?['academic_status'], isEditable: false),
+                        _buildInfoRow('필요 년수', '${_userInfo?['degree_type']}년제', isEditable: false),
+                        _buildInfoRow('입학일', _userInfo?['admission_date'], isEditable: false),
                       ]),
                       
                       const SizedBox(height: 24),
                       
                       // 연락처 정보
                       _buildInfoSection('연락처 정보', [
-                        _buildInfoRow('이메일', _userInfo?['email']),
-                        _buildInfoRow('휴대폰', _userInfo?['phone_number']),
-                        _buildInfoRow('주소', _userInfo?['address']),
+                        _buildInfoRow('이메일', _userInfo?['email'], 
+                          isEditable: true, controller: _emailController),
+                        _buildInfoRow('휴대폰', _formatPhoneNumber(_userInfo?['phone_number']), 
+                          isEditable: true, controller: _phoneController, isPhone: true),
+                        _buildInfoRow('주소', _userInfo?['address'], 
+                          isEditable: true, controller: _addressController),
                       ]),
                       
                       const SizedBox(height: 24),
                       
                       // 보호자 정보
                       _buildInfoSection('보호자 정보', [
-                        _buildInfoRow('보호자 성명', _userInfo?['parents_name']),
-                        _buildInfoRow('보호자 연락처', _userInfo?['parents_phone_number']),
+                        _buildInfoRow('보호자 성명', _userInfo?['parents_name'], 
+                          isEditable: true, controller: _parentsNameController),
+                        _buildInfoRow('보호자 연락처', _formatPhoneNumber(_userInfo?['parents_phone_number']), 
+                          isEditable: true, controller: _parentsPhoneController, isPhone: true),
                       ]),
                       
                       const SizedBox(height: 24),
                       
                       // 기타 정보
                       _buildInfoSection('기타 정보', [
-                        _buildInfoRow('계좌번호', _userInfo?['account_number']),
-                        _buildInfoRow('익명 설정', (_userInfo?['is_anonymous'] == 1 || _userInfo?['is_anonymous'] == true) ? '익명' : '실명'),
+                        _buildInfoRow('계좌번호', _userInfo?['account_number'], 
+                          isEditable: true, controller: _accountNumberController),
+                        _buildAnonymousRow(),
                       ]),
                       
                       const SizedBox(height: 40),
                       
-                      // 로그아웃 버튼
-                      Center(
-                        child: FilledButton(
-                          onPressed: _logout,
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-                            backgroundColor: const Color(0xFF0A4EB7),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                      // 수정 버튼 (편집 모드가 아닐 때만 표시)
+                      if (!_isEditMode) ...[
+                        Center(
+                          child: OutlinedButton(
+                            onPressed: _startEditMode,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+                              side: const BorderSide(color: Color(0xFF0A4EB7), width: 2),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                            textStyle: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
+                            child: const Text(
+                              '내 정보 수정',
+                              style: TextStyle(color: Color(0xFF0A4EB7)),
                             ),
                           ),
-                          child: const Text('로그아웃'),
                         ),
-                      ),
+                        
+                        const SizedBox(height: 16),
+
+                        // 로그아웃 버튼
+                        Center(
+                          child: FilledButton(
+                            onPressed: _logout,
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+                              backgroundColor: const Color(0xFF0A4EB7),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            child: const Text('로그아웃'),
+                          ),
+                        ),
+                      ],
                       
                       const SizedBox(height: 20),
                     ],
@@ -250,7 +453,11 @@ class _MyInfoPageState extends State<MyInfoPage> {
   }
 
   // 정보 행 빌더
-  Widget _buildInfoRow(String label, dynamic value) {
+  Widget _buildInfoRow(String label, dynamic value, {
+    bool isEditable = false,
+    TextEditingController? controller,
+    bool isPhone = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -268,13 +475,121 @@ class _MyInfoPageState extends State<MyInfoPage> {
             ),
           ),
           Expanded(
+            child: _isEditMode && isEditable && controller != null
+                ? TextField(
+                    controller: controller,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.black87,
+                    ),
+                    keyboardType: isPhone ? TextInputType.phone : TextInputType.text,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                      border: OutlineInputBorder(),
+                    ),
+                  )
+                : Text(
+                    value?.toString() ?? '-',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.black87,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 익명 설정 행 빌더
+  Widget _buildAnonymousRow() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(
+            width: 100,
             child: Text(
-              value?.toString() ?? '-',
-              style: const TextStyle(
+              '익명 설정',
+              style: TextStyle(
                 fontSize: 14,
-                color: Colors.black87,
+                color: Colors.black54,
+                fontWeight: FontWeight.w500,
               ),
             ),
+          ),
+          Expanded(
+            child: _isEditMode
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _isAnonymous = 0),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: _isAnonymous == 0 ? const Color(0xFF0A4EB7) : Colors.grey,
+                                width: _isAnonymous == 0 ? 2 : 1,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                              color: _isAnonymous == 0 ? const Color(0xFF0A4EB7).withOpacity(0.1) : null,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  _isAnonymous == 0 ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                                  color: _isAnonymous == 0 ? const Color(0xFF0A4EB7) : Colors.grey,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                const Text('실명'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _isAnonymous = 1),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: _isAnonymous == 1 ? const Color(0xFF0A4EB7) : Colors.grey,
+                                width: _isAnonymous == 1 ? 2 : 1,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                              color: _isAnonymous == 1 ? const Color(0xFF0A4EB7).withOpacity(0.1) : null,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  _isAnonymous == 1 ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                                  color: _isAnonymous == 1 ? const Color(0xFF0A4EB7) : Colors.grey,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                const Text('익명'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Text(
+                    (_userInfo?['is_anonymous'] == 1 || _userInfo?['is_anonymous'] == true) ? '익명' : '실명',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.black87,
+                    ),
+                  ),
           ),
         ],
       ),

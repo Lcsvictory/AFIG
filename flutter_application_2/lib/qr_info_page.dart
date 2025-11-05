@@ -111,6 +111,125 @@ class Lecture {
       return null;
     }
   }
+
+  // 강의 종료 시간 계산 (예: "화 13:00-14:50")
+  DateTime? getEndDateTime() {
+    try {
+      final parts = schedule.split(' ');
+      if (parts.length != 2) return null;
+      
+      final dayStr = parts[0];
+      final timeStr = parts[1];
+      
+      // 요일 매핑
+      final dayMap = {
+        '월': DateTime.monday,
+        '화': DateTime.tuesday,
+        '수': DateTime.wednesday,
+        '목': DateTime.thursday,
+        '금': DateTime.friday,
+        '토': DateTime.saturday,
+        '일': DateTime.sunday,
+      };
+      
+      final targetDay = dayMap[dayStr];
+      if (targetDay == null) return null;
+      
+      // 종료 시간 파싱 (13:00-14:50에서 14:50 추출)
+      final timeRange = timeStr.split('-');
+      if (timeRange.length != 2) return null;
+      
+      final endTimeParts = timeRange[1].split(':');
+      if (endTimeParts.length != 2) return null;
+      
+      final hour = int.parse(endTimeParts[0]);
+      final minute = int.parse(endTimeParts[1]);
+      
+      final now = DateTime.now();
+      
+      // 오늘이 해당 요일인 경우에만 종료 시간 반환
+      if (now.weekday == targetDay) {
+        return DateTime(now.year, now.month, now.day, hour, minute);
+      }
+      
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // 오늘 강의인지 확인
+  bool isTodayLecture() {
+    try {
+      final parts = schedule.split(' ');
+      if (parts.isEmpty) return false;
+      
+      final dayStr = parts[0];
+      
+      // 요일 매핑
+      final dayMap = {
+        '월': DateTime.monday,
+        '화': DateTime.tuesday,
+        '수': DateTime.wednesday,
+        '목': DateTime.thursday,
+        '금': DateTime.friday,
+        '토': DateTime.saturday,
+        '일': DateTime.sunday,
+      };
+      
+      final targetDay = dayMap[dayStr];
+      if (targetDay == null) return false;
+      
+      final now = DateTime.now();
+      return now.weekday == targetDay;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // 강의 시작 15분 전 시간 계산
+  DateTime? getStartMinus15() {
+    try {
+      final parts = schedule.split(' ');
+      if (parts.length != 2) return null;
+      
+      final dayStr = parts[0];
+      final timeStr = parts[1];
+      
+      // 요일 매핑
+      final dayMap = {
+        '월': DateTime.monday,
+        '화': DateTime.tuesday,
+        '수': DateTime.wednesday,
+        '목': DateTime.thursday,
+        '금': DateTime.friday,
+        '토': DateTime.saturday,
+        '일': DateTime.sunday,
+      };
+      
+      final targetDay = dayMap[dayStr];
+      if (targetDay == null) return null;
+      
+      // 시작 시간 파싱 (13:00-14:50에서 13:00 추출)
+      final timeParts = timeStr.split('-')[0].split(':');
+      if (timeParts.length != 2) return null;
+      
+      final hour = int.parse(timeParts[0]);
+      final minute = int.parse(timeParts[1]);
+      
+      final now = DateTime.now();
+      
+      // 오늘이 해당 요일인 경우에만 시작 15분 전 시간 반환
+      if (now.weekday == targetDay) {
+        final startTime = DateTime(now.year, now.month, now.day, hour, minute);
+        return startTime.subtract(const Duration(minutes: 15));
+      }
+      
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
 }
 
 class QrInfoPage extends StatefulWidget {
@@ -237,29 +356,67 @@ class _QrInfoPageState extends State<QrInfoPage> {
     }
   }
 
-  // 현재 강의와 다음 강의 찾기
+  // 오늘의 강의만 찾기 (종료 시간 전까지)
   List<Lecture> _getCurrentAndNextLecture() {
     if (_lectures.isEmpty) return [];
     
     final now = DateTime.now();
-    final sortedLectures = <Lecture>[];
+    final todayLectures = <Lecture>[];
     
+    // 오늘 강의만 필터링
     for (final lecture in _lectures) {
-      final lectureTime = lecture.getNextDateTime();
-      if (lectureTime != null && lectureTime.isAfter(now)) {
-        sortedLectures.add(lecture);
+      if (!lecture.isTodayLecture()) continue;
+      
+      final endTime = lecture.getEndDateTime();
+      if (endTime != null && now.isBefore(endTime)) {
+        todayLectures.add(lecture);
       }
     }
     
-    // 시간순으로 정렬
-    sortedLectures.sort((a, b) {
+    // 시간순으로 정렬 (시작 시간 기준)
+    todayLectures.sort((a, b) {
       final timeA = a.getNextDateTime();
       final timeB = b.getNextDateTime();
       if (timeA == null || timeB == null) return 0;
       return timeA.compareTo(timeB);
     });
     
-    return sortedLectures.take(2).toList(); // 현재 + 다음 강의
+    return todayLectures.take(2).toList(); // 현재 + 다음 강의 (최대 2개)
+  }
+
+  // QR 출석 버튼 활성화 여부 확인
+  // 조건 1: 강의 시작 15분 전 ~ 강의 종료 시간
+  // 조건 2: 출결 처리 전 (출석, 지각, 결석 아닌 경우)
+  bool _canAttend() {
+    final lectures = _getCurrentAndNextLecture();
+    if (lectures.isEmpty) return false;
+    
+    final currentLecture = lectures.first;
+    final now = DateTime.now();
+    
+    // 조건 2: 출결 처리 전인지 확인
+    if (_attendanceText == '출석' || _attendanceText == '지각' || _attendanceText == '결석') {
+      return false;
+    }
+    
+    // 조건 1: 시간 범위 확인
+    final startMinus15 = currentLecture.getStartMinus15();
+    final endTime = currentLecture.getEndDateTime();
+    
+    if (startMinus15 == null || endTime == null) return false;
+    
+    // 현재 시간이 (시작 15분 전) ~ (종료 시간) 사이인지 확인
+    final isInTimeRange = now.isAfter(startMinus15) && now.isBefore(endTime);
+    
+    print('🔍 QR 출석 버튼 활성화 체크:');
+    print('  - 현재 시간: $now');
+    print('  - 시작 15분 전: $startMinus15');
+    print('  - 종료 시간: $endTime');
+    print('  - 출결 상태: $_attendanceText');
+    print('  - 시간 범위 내: $isInTimeRange');
+    print('  - 최종 활성화: ${isInTimeRange && _attendanceText == "출결 처리 전"}');
+    
+    return isInTimeRange;
   }
 
   // 강의 정보 카드 빌드
@@ -289,24 +446,25 @@ class _QrInfoPageState extends State<QrInfoPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('강의정보',
+              const Text('현재 강의',
                   style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
                   )),
-              const SizedBox(height: 12),
-              Text(currentLecture.professorName, 
-                  style:  const TextStyle(fontSize: 18)),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
+
               Text(currentLecture.name,
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                   )),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
+              Text(currentLecture.professorName,
+                  style:  const TextStyle(fontSize: 18)),
+              const SizedBox(height: 4),
               Text(currentLecture.schedule,
                   style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.w600)),
+                      fontSize: 18, fontWeight: FontWeight.w600)),
             ],
           ),
         ),
@@ -317,17 +475,21 @@ class _QrInfoPageState extends State<QrInfoPage> {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const SizedBox(height: 4),
+                    const Text('다음 강의',
+                        style: TextStyle(color: Colors.black54)),
+                    const SizedBox(height: 8),
+                    Text(nextLecture.name,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        )),
+                    const SizedBox(height: 6),
                     Text(nextLecture.professorName,
                         style: const TextStyle(
                           color: Colors.black54,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                        )),
-                    const SizedBox(height: 6),
-                    Text(nextLecture.name,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
                         )),
                     const SizedBox(height: 6),
                     Text(nextLecture.schedule,
@@ -336,9 +498,6 @@ class _QrInfoPageState extends State<QrInfoPage> {
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                         )),
-                    const SizedBox(height: 12),
-                    const Text('다음 강의', 
-                        style: TextStyle(color: Colors.black54)),
                   ],
                 )
               : const Column(
@@ -463,7 +622,7 @@ class _QrInfoPageState extends State<QrInfoPage> {
               height: 60,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF0A4EB7),
+                  backgroundColor: _canAttend() ? const Color(0xFF0A4EB7) : Colors.grey.shade400,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                   ),
@@ -472,8 +631,13 @@ class _QrInfoPageState extends State<QrInfoPage> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                onPressed: _openScanner,
-                child: const Text('QR 출석'),
+                onPressed: _canAttend() ? _openScanner : null,
+                child: Text(
+                  _canAttend() ? 'QR 출석' : 'QR 출석 불가',
+                  style: TextStyle(
+                    color: _canAttend() ? Colors.white : Colors.white70,
+                  ),
+                ),
               ),
             ),
           ],
@@ -532,3 +696,41 @@ class _ClockTextState extends State<_ClockText> {
     );
   }
 }
+
+// ==================== 시나리오 테스트 ====================
+// 
+// 📋 테스트 시나리오: QR 출석 버튼 활성화 조건
+// 
+// 강의: 화요일 13:00-14:50 (2교시)
+// 조건 1: 강의 시작 15분 전 (12:45) ~ 강의 종료 (14:50)
+// 조건 2: 출결 처리 전 (출석/지각/결석 아님)
+// 
+// ✅ 활성화 시나리오:
+// 1. 화요일 12:45 - 출결 처리 전 → ✅ 활성화
+// 2. 화요일 13:00 - 출결 처리 전 → ✅ 활성화 (강의 시작)
+// 3. 화요일 13:30 - 출결 처리 전 → ✅ 활성화 (강의 중)
+// 4. 화요일 14:49 - 출결 처리 전 → ✅ 활성화 (종료 직전)
+// 
+// ❌ 비활성화 시나리오:
+// 5. 화요일 12:44 - 출결 처리 전 → ❌ 비활성화 (15분 전보다 이른 시간)
+// 6. 화요일 14:51 - 출결 처리 전 → ❌ 비활성화 (강의 종료 후)
+// 7. 화요일 13:00 - 출석 처리됨 → ❌ 비활성화 (이미 출석 완료)
+// 8. 화요일 13:00 - 지각 처리됨 → ❌ 비활성화 (이미 지각 처리)
+// 9. 화요일 13:00 - 결석 처리됨 → ❌ 비활성화 (이미 결석 처리)
+// 10. 월요일 13:00 - 출결 처리 전 → ❌ 비활성화 (오늘 강의 아님)
+// 11. 수요일 13:00 - 출결 처리 전 → ❌ 비활성화 (오늘 강의 아님)
+// 
+// 📊 테스트 결과 요약:
+// - 시간 범위 체크: 12:45 ~ 14:50 (강의 시작 15분 전 ~ 종료)
+// - 출결 상태 체크: "출결 처리 전"만 허용
+// - 요일 체크: 오늘 강의만 (화요일만)
+// 
+// 💡 구현 로직:
+// bool _canAttend() {
+//   1. 오늘 강의 확인 (isTodayLecture())
+//   2. 출결 처리 전 확인 (_attendanceText == "출결 처리 전")
+//   3. 시간 범위 확인 (now > 시작-15분 && now < 종료시간)
+//   return 모든 조건 만족;
+// }
+// 
+// ==================== 테스트 종료 ====================

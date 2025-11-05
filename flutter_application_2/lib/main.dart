@@ -246,13 +246,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       validator: (v) => (v == null || v.isEmpty) ? '비밀번호를 입력하세요' : null,
                     ),
                     const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {},
-                        child: const Text('비밀번호 재설정'),
-                      ),
-                    ),
+                    // Align(
+                    //   alignment: Alignment.centerRight,
+                    //   child: TextButton(
+                    //     onPressed: () {},
+                    //     child: const Text('비밀번호 재설정'),
+                    //   ),
+                    // ),
                     const SizedBox(height: 8),
 
                     // --- [수정된 부분] 로그인 버튼 ---

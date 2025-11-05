@@ -5,6 +5,7 @@ import 'lecture_detail_page.dart'; // 과목 상세 페이지 임포트 추가
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'utils/storage.dart'; // 통합 스토리지
+import 'package:url_launcher/url_launcher.dart'; // URL 런처 추가
 
 
 // 이미 존재하는 사람 아이콘의 onPressed에서 아래 함수 호출:
@@ -28,6 +29,40 @@ class Assignment {
     this.dueDate,
   });
 
+  // HTTP 날짜 형식 파싱 (RFC 2822)
+  static DateTime? _parseHttpDate(String dateStr) {
+    try {
+      // "Sun, 02 Nov 2025 23:49:03 GMT" 형식 파싱
+      final months = {
+        'Jan': 1, 'Feb': 2, 'Mar': 3, 'Apr': 4,
+        'May': 5, 'Jun': 6, 'Jul': 7, 'Aug': 8,
+        'Sep': 9, 'Oct': 10, 'Nov': 11, 'Dec': 12
+      };
+      
+      // 쉼표와 GMT를 제거하고 공백으로 분할
+      final cleaned = dateStr.replaceAll(',', '').replaceAll('GMT', '').trim();
+      final parts = cleaned.split(' ');
+      
+      if (parts.length >= 5) {
+        // parts[0] = 요일 (무시)
+        final day = int.parse(parts[1]);
+        final month = months[parts[2]] ?? 1;
+        final year = int.parse(parts[3]);
+        
+        // 시간 파싱 (HH:MM:SS)
+        final timeParts = parts[4].split(':');
+        final hour = int.parse(timeParts[0]);
+        final minute = int.parse(timeParts[1]);
+        final second = int.parse(timeParts[2]);
+        
+        return DateTime.utc(year, month, day, hour, minute, second);
+      }
+    } catch (e) {
+      print('HTTP 날짜 파싱 실패: $e');
+    }
+    return null;
+  }
+
   factory Assignment.fromJson(Map<String, dynamic> json) {
     print('Assignment.fromJson 호출: $json');
     
@@ -38,7 +73,13 @@ class Assignment {
         print('due_date 값: $dueDateValue, 타입: ${dueDateValue.runtimeType}');
         
         if (dueDateValue is String) {
-          parsedDueDate = DateTime.parse(dueDateValue);
+          // ISO 8601 형식 시도
+          try {
+            parsedDueDate = DateTime.parse(dueDateValue);
+          } catch (_) {
+            // HTTP 날짜 형식 시도
+            parsedDueDate = _parseHttpDate(dueDateValue);
+          }
         }
       } catch (e) {
         print('due_date 파싱 에러: $e');
@@ -50,6 +91,57 @@ class Assignment {
       id: json['id'] ?? 0,
       description: json['description'] ?? '',
       dueDate: parsedDueDate,
+    );
+  }
+}
+
+// 식단 데이터 모델
+class MealMenu {
+  final String date;
+  final String day;
+  final MealItem? breakfast;
+  final MealItem? lunchNormal;
+  final MealItem? lunchSpecial;
+  final MealItem? lunchFast;
+
+  MealMenu({
+    required this.date,
+    required this.day,
+    this.breakfast,
+    this.lunchNormal,
+    this.lunchSpecial,
+    this.lunchFast,
+  });
+
+  factory MealMenu.fromJson(Map<String, dynamic> json) {
+    return MealMenu(
+      date: json['date'] ?? '',
+      day: json['day'] ?? '',
+      breakfast: json['breakfast'] != null ? MealItem.fromJson(json['breakfast']) : null,
+      lunchNormal: json['lunchNormal'] != null ? MealItem.fromJson(json['lunchNormal']) : null,
+      lunchSpecial: json['lunchSpecial'] != null ? MealItem.fromJson(json['lunchSpecial']) : null,
+      lunchFast: json['lunchFast'] != null ? MealItem.fromJson(json['lunchFast']) : null,
+    );
+  }
+}
+
+// 식단 항목 모델
+class MealItem {
+  final String title;
+  final String menu;
+  final String? image;
+
+  MealItem({
+    required this.title,
+    required this.menu,
+    this.image,
+  });
+
+  factory MealItem.fromJson(Map<String, dynamic> json) {
+    return MealItem(
+      title: json['title'] ?? '',
+      menu: json['menu'] ?? '',
+      image: json['image'],
     );
   }
 }
@@ -119,14 +211,96 @@ class Lecture {
       
       // 현재 요일에서 목표 요일까지의 차이 계산
       int daysToAdd = (targetDay - now.weekday) % 7;
+      
+      // 음수 처리: 이번 주에 이미 지난 요일이면 다음 주로
+      if (daysToAdd < 0) {
+        daysToAdd += 7;
+      }
+      
+      // 오늘 강의가 이미 지났으면 다음 주 같은 요일로
       if (daysToAdd == 0 && lectureDate.isBefore(now)) {
-        daysToAdd = 7; // 오늘 강의가 이미 지났으면 다음 주
+        daysToAdd = 7;
       }
       
       lectureDate = lectureDate.add(Duration(days: daysToAdd));
       return lectureDate;
     } catch (e) {
       return null;
+    }
+  }
+
+  // 강의 종료 시간 계산 (예: "화 13:00-14:50")
+  DateTime? getEndDateTime() {
+    try {
+      final parts = schedule.split(' ');
+      if (parts.length != 2) return null;
+      
+      final dayStr = parts[0];
+      final timeStr = parts[1];
+      
+      // 요일 매핑
+      final dayMap = {
+        '월': DateTime.monday,
+        '화': DateTime.tuesday,
+        '수': DateTime.wednesday,
+        '목': DateTime.thursday,
+        '금': DateTime.friday,
+        '토': DateTime.saturday,
+        '일': DateTime.sunday,
+      };
+      
+      final targetDay = dayMap[dayStr];
+      if (targetDay == null) return null;
+      
+      // 종료 시간 파싱 (13:00-14:50에서 14:50 추출)
+      final timeRange = timeStr.split('-');
+      if (timeRange.length != 2) return null;
+      
+      final endTimeParts = timeRange[1].split(':');
+      if (endTimeParts.length != 2) return null;
+      
+      final hour = int.parse(endTimeParts[0]);
+      final minute = int.parse(endTimeParts[1]);
+      
+      final now = DateTime.now();
+      
+      // 오늘이 해당 요일인 경우에만 종료 시간 반환
+      if (now.weekday == targetDay) {
+        return DateTime(now.year, now.month, now.day, hour, minute);
+      }
+      
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // 오늘 강의인지 확인
+  bool isTodayLecture() {
+    try {
+      final parts = schedule.split(' ');
+      if (parts.isEmpty) return false;
+      
+      final dayStr = parts[0];
+      
+      // 요일 매핑
+      final dayMap = {
+        '월': DateTime.monday,
+        '화': DateTime.tuesday,
+        '수': DateTime.wednesday,
+        '목': DateTime.thursday,
+        '금': DateTime.friday,
+        '토': DateTime.saturday,
+        '일': DateTime.sunday,
+      };
+      
+      final targetDay = dayMap[dayStr];
+      if (targetDay == null) return false;
+      
+      final now = DateTime.now();
+      return now.weekday == targetDay;
+    } catch (e) {
+      return false;
     }
   }
 }
@@ -142,12 +316,22 @@ class _HomeTabState extends State<HomeTab> {
   List<Lecture> _lectures = [];
   bool _isLoading = true;
   Lecture? _nextLecture; // 다음 강의 캐시
+  
+  // 식단 관련 변수
+  List<MealMenu> _mealMenus = [];
+  bool _isMealLoading = true;
+  int _selectedDayIndex = 0; // 선택된 요일 인덱스 (0: 월, 1: 화, 2: 수, 3: 목, 4: 금)
 
   @override
   void initState() {
     super.initState();
+    // 현재 요일로 초기화 (월요일=0, 금요일=4)
+    final today = DateTime.now().weekday; // 1(월) ~ 7(일)
+    if (today >= 1 && today <= 5) {
+      _selectedDayIndex = today - 1; // 월요일=0
+    }
     _loadLectures();  // 서버 통신 활성화
-
+    _loadMealMenus(); // 식단 정보 로드
   }
   
 
@@ -335,7 +519,78 @@ class _HomeTabState extends State<HomeTab> {
     }
   }
 
-  // 다음 강의 찾기
+  // 식단 정보 가져오기
+  Future<void> _loadMealMenus() async {
+    try {
+      // 내 서버에서 식단 데이터 가져오기
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      if (accessToken == null) {
+        print('❌ Access Token이 없습니다.');
+        if (mounted) {
+          setState(() {
+            _isMealLoading = false;
+          });
+        }
+        return;
+      }
+
+      final response = await http.get(
+        Uri.parse('http://lcsvictory.cloud:5250/student/meals'),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 10));
+
+      print('📋 식단 API 응답 상태 코드: ${response.statusCode}');
+      
+      if (response.statusCode == 200) {
+        final responseData = jsonDecode(utf8.decode(response.bodyBytes));
+        
+        if (responseData['success'] == true && responseData['data'] != null) {
+          final List<dynamic> data = responseData['data'];
+          print('📋 식단 데이터 수: ${data.length}');
+          print('📋 첫 번째 데이터: ${data.isNotEmpty ? data[0] : "없음"}');
+          
+          final menus = data.map((json) => MealMenu.fromJson(json)).toList();
+          
+          if (mounted) {
+            setState(() {
+              _mealMenus = menus;
+              _isMealLoading = false;
+            });
+          }
+          
+          print('✅ 식단 정보 로드 성공: ${menus.length}개');
+        } else {
+          print('❌ 식단 데이터 형식 오류: ${responseData['message']}');
+          if (mounted) {
+            setState(() {
+              _isMealLoading = false;
+            });
+          }
+        }
+      } else {
+        print('❌ 식단 정보 로드 실패: ${response.statusCode}');
+        print('응답 본문: ${response.body}');
+        if (mounted) {
+          setState(() {
+            _isMealLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      print('❌ 식단 정보 로드 에러: $e');
+      if (mounted) {
+        setState(() {
+          _isMealLoading = false;
+        });
+      }
+    }
+  }
+
+  // 오늘의 강의 찾기
+  // 오늘 요일의 다음 강의를 찾는 로직 (강의 종료 전까지 표시)
   Lecture? _getNextLecture() {
     print('_getNextLecture 호출. 총 강의 수: ${_lectures.length}');
     if (_lectures.isEmpty) return null;
@@ -348,22 +603,37 @@ class _HomeTabState extends State<HomeTab> {
     
     for (final lecture in _lectures) {
       print('강의 확인: ${lecture.name}, 스케줄: ${lecture.schedule}');
-      final lectureTime = lecture.getNextDateTime();
-      print('계산된 강의 시간: $lectureTime');
       
-      if (lectureTime != null && lectureTime.isAfter(now)) {
-        print('${lecture.name}이 다음 강의 후보');
-        if (nextTime == null || lectureTime.isBefore(nextTime)) {
-          nextLecture = lecture;
-          nextTime = lectureTime;
-          print('${lecture.name}을 다음 강의로 선택');
+      // 오늘 강의인지 확인
+      if (!lecture.isTodayLecture()) {
+        print('${lecture.name}은 오늘 강의가 아님');
+        continue;
+      }
+      
+      print('${lecture.name}은 오늘 강의임');
+      
+      final endTime = lecture.getEndDateTime();
+      print('계산된 강의 종료 시간: $endTime');
+      
+      // 강의 종료 시간이 유효하고, 현재 시간이 종료 시간 이전이면 후보로 선택
+      if (endTime != null && now.isBefore(endTime)) {
+        final lectureTime = lecture.getNextDateTime();
+        print('계산된 강의 시작 시간: $lectureTime');
+        
+        if (lectureTime != null) {
+          // 가장 빠른 강의 선택
+          if (nextTime == null || lectureTime.isBefore(nextTime)) {
+            nextLecture = lecture;
+            nextTime = lectureTime;
+            print('${lecture.name}을 오늘의 다음 강의로 선택');
+          }
         }
       } else {
-        print('${lecture.name}은 이미 지났거나 시간 계산 실패');
+        print('${lecture.name}은 이미 종료됨');
       }
     }
     
-    print('최종 선택된 다음 강의: ${nextLecture?.name ?? '없음'}');
+    print('최종 선택된 오늘의 강의: ${nextLecture?.name ?? '없음'}');
     return nextLecture;
   }
 
@@ -371,14 +641,14 @@ class _HomeTabState extends State<HomeTab> {
   Widget _buildLectureInfo() {
     print('_buildLectureInfo 호출됨. 강의 수: ${_lectures.length}');
     _nextLecture = _getNextLecture(); // 클래스 필드에 저장
-    print('다음 강의: ${_nextLecture?.name ?? '없음'}');
+    print('오늘의 강의: ${_nextLecture?.name ?? '없음'}');
     
     if (_nextLecture == null) {
       return const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '다음 강의',
+            '오늘의 강의',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
@@ -386,7 +656,7 @@ class _HomeTabState extends State<HomeTab> {
           ),
           SizedBox(height: 8),
           Text(
-            '예정된 강의가 없습니다',
+            '오늘 예정된 강의가 없습니다',
             style: TextStyle(
               fontSize: 16,
               color: Colors.black54,
@@ -440,17 +710,38 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   Widget build(BuildContext context) {
+    // 메뉴 아이템 정의 (제목, URL, 아이콘)
     final menuItems = [
-      '이러닝',
-      '종합정보',
-      '포털',
-      '학생증',
-      '학교공지',
-      '학과공지',
-      '개인정보',
-      '성적조회',
-      '학점',
-      '장학금'
+      {
+        'title': '이러닝',
+        'url': 'https://cyber.inhatc.ac.kr/',
+        'icon': Icons.school,
+        'type': 'web', // 외부 브라우저로 열기
+      },
+      {
+        'title': '종합정보',
+        'url': 'https://icims.inhatc.ac.kr/intra/login.jsp',
+        'icon': Icons.info,
+        'type': 'web', // 외부 브라우저로 열기
+      },
+      {
+        'title': '포털',
+        'url': 'https://portal.inhatc.ac.kr/',
+        'icon': Icons.web,
+        'type': 'web', // 외부 브라우저로 열기
+      },
+      {
+        'title': '학교공지',
+        'url': null, // 나중에 별도 탭으로 구현
+        'icon': Icons.announcement,
+        'type': 'tab', // 앱 내 탭으로 구현 예정
+      },
+      {
+        'title': '학과공지',
+        'url': null, // 나중에 별도 탭으로 구현
+        'icon': Icons.notifications,
+        'type': 'tab', // 앱 내 탭으로 구현 예정
+      },
     ];
 
     return SafeArea(
@@ -479,7 +770,7 @@ class _HomeTabState extends State<HomeTab> {
                       },
                       child: const SizedBox(
                         width: 90,
-                        height: 90,
+                        height: 100,
                         child: Center(
                           child: Text(
                             'QR\n출석',
@@ -504,7 +795,7 @@ class _HomeTabState extends State<HomeTab> {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(18),
                         onTap: () {
-                          // 다음 강의가 있으면 과목 상세 페이지 표시
+                          // 오늘의 강의가 있으면 과목 상세 페이지 표시
                           if (_nextLecture != null) {
                             showDialog(
                               context: context,
@@ -514,89 +805,46 @@ class _HomeTabState extends State<HomeTab> {
                             );
                           }
                         },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          child: _isLoading
-                              ? const Center(
-                                  child: SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  ),
-                                )
-                              : _buildLectureInfo(),
+                        child: SizedBox(
+                          height: 100, // QR 출석 버튼과 동일한 높이로 고정
+                          child: ClipRect(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              child: _isLoading
+                                  ? const Center(
+                                      child: SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      ),
+                                    )
+                                  : _buildLectureInfo(),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+
+              // 식단 카드 (슬라이드 가능)
+              _isMealLoading
+                  ? Container(
+                      height: 200,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F4F6),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: const Center(
+                        child: CircularProgressIndicator(),
+                      ),
+                    )
+                  : _buildMealSlider(),
               const SizedBox(height: 18),
 
-              // 식단 카드
-              Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3F4F6),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text(
-                            '조식',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 17,
-                            ),
-                          ),
-                          SizedBox(height: 6),
-                          Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '마파두부덮밥\n',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700, fontSize: 16),
-                                ),
-                                TextSpan(text: '계란파국\n'),
-                                TextSpan(text: '탕수육&후르츠소스\n'),
-                                TextSpan(text: '단무지부추무침\n'),
-                                TextSpan(text: '배추김치'),
-                              ],
-                            ),
-                            style: TextStyle(fontSize: 15, height: 1.3),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.asset(
-                        'assets/meal_sample.jpg',
-                        width: 90,
-                        height: 90,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 90,
-                          height: 90,
-                          color: Colors.grey.shade200,
-                          child: const Icon(Icons.restaurant,
-                              size: 32, color: Colors.grey),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              // ✅ 메뉴 그리드 (Material + InkWell → 리플 효과 적용)
+              // ✅ 메뉴 그리드 (실제 기능 버튼)
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -608,44 +856,64 @@ class _HomeTabState extends State<HomeTab> {
                   childAspectRatio: 1.1,
                 ),
                 itemBuilder: (context, idx) {
+                  final item = menuItems[idx];
                   return Material(
-                    color: const Color(0xFFEAEAEA),
+                    color: const Color(0xFFF3F4F6),
                     borderRadius: BorderRadius.circular(14),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => Scaffold(
-                              appBar: AppBar(
-                                title: Text(menuItems[idx]),
-                              ),
-                              body: Center(
-                                child: Text(
-                                  '${menuItems[idx]} 페이지',
-                                  style: const TextStyle(fontSize: 24),
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
+                      onTap: () async {
+                        final type = item['type'] as String;
+                        
+                        if (type == 'web') {
+                          // 외부 브라우저로 열기
+                          try {
+                            final urlString = item['url'] as String?;
+                            if (urlString != null) {
+                              final Uri url = Uri.parse(urlString);
+                              
+                              // launchUrl 사용 - LaunchMode를 명시적으로 지정
+                              await launchUrl(
+                                url,
+                                mode: LaunchMode.externalApplication,
+                              );
+                            }
+                          } catch (e) {
+                            print('URL 실행 오류: $e');
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('${item['title']}을(를) 열 수 없습니다')),
+                              );
+                            }
+                          }
+                        } else if (type == 'tab') {
+                          // 앱 내 탭으로 구현 예정
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('${item['title']} 기능은 준비 중입니다')),
+                            );
+                          }
+                        }
                       },
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end, // 하단 정렬
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Text(
-                                menuItems[idx],
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
-                                ),
+                            Icon(
+                              item['icon'] as IconData,
+                              size: 32,
+                              color: const Color(0xFF1565C0),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              item['title'] as String,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
                               ),
                             ),
                           ],
@@ -662,4 +930,336 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
+
+  // 식단 슬라이더 빌더
+  Widget _buildMealSlider() {
+    if (_mealMenus.isEmpty) {
+      return Container(
+        height: 250,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3F4F6),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: const Center(
+          child: Text('식단 정보가 없습니다.'),
+        ),
+      );
+    }
+
+    // 선택된 요일의 식단 찾기
+    final weekDays = ['월', '화', '수', '목', '금'];
+    final selectedDay = weekDays[_selectedDayIndex];
+    
+    // 이번 주의 월요일 날짜 계산
+    final now = DateTime.now();
+    final monday = now.subtract(Duration(days: now.weekday - 1));
+    final targetDate = monday.add(Duration(days: _selectedDayIndex));
+    final targetDateStr = '${targetDate.year}${targetDate.month.toString().padLeft(2, '0')}${targetDate.day.toString().padLeft(2, '0')}';
+    
+    final selectedMeal = _mealMenus.firstWhere(
+      (meal) => meal.date == targetDateStr,
+      orElse: () => MealMenu(date: '', day: ''),
+    );
+
+    return Column(
+      children: [
+        // 날짜 선택 (좌우 화살표 + 스와이프)
+        GestureDetector(
+          onHorizontalDragEnd: (details) {
+            if (details.primaryVelocity! > 0) {
+              // 오른쪽으로 스와이프 (이전 날짜)
+              if (_selectedDayIndex > 0) {
+                setState(() {
+                  _selectedDayIndex--;
+                });
+              }
+            } else if (details.primaryVelocity! < 0) {
+              // 왼쪽으로 스와이프 (다음 날짜)
+              if (_selectedDayIndex < 4) {
+                setState(() {
+                  _selectedDayIndex++;
+                });
+              }
+            }
+          },
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // 왼쪽 화살표
+              IconButton(
+                icon: Icon(
+                  Icons.chevron_left,
+                  color: _selectedDayIndex > 0 ? const Color(0xFF1565C0) : Colors.grey.shade300,
+                ),
+                onPressed: _selectedDayIndex > 0
+                    ? () {
+                        setState(() {
+                          _selectedDayIndex--;
+                        });
+                      }
+                    : null,
+              ),
+              // 날짜 표시
+              SizedBox(
+                width: 150,
+                child: Text(
+                  selectedMeal.date.isNotEmpty
+                      ? '${targetDate.month}월 ${targetDate.day}일 ($selectedDay)'
+                      : '$selectedDay요일',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              // 오른쪽 화살표
+              IconButton(
+                icon: Icon(
+                  Icons.chevron_right,
+                  color: _selectedDayIndex < 4 ? const Color(0xFF1565C0) : Colors.grey.shade300,
+                ),
+                onPressed: _selectedDayIndex < 4
+                    ? () {
+                        setState(() {
+                          _selectedDayIndex++;
+                        });
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        
+        // 날짜 표시
+        // Text(
+        //   selectedMeal.date.isNotEmpty
+        //       ? '${targetDate.month}월 ${targetDate.day}일 ($selectedDay)'
+        //       : '$selectedDay요일',
+        //   style: const TextStyle(
+        //     fontSize: 15,
+        //     fontWeight: FontWeight.w600,
+        //     color: Colors.black87,
+        //   ),
+        // ),
+        // const SizedBox(height: 8),
+        
+        // 식단 슬라이더
+        if (selectedMeal.date.isEmpty)
+          Container(
+            height: 180,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F4F6),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: const Center(
+              child: Text('해당 요일의 식단 정보가 없습니다.'),
+            ),
+          )
+        else
+          SizedBox(
+            height: 200,
+            child: PageView(
+              children: [
+                // 조식
+                if (selectedMeal.breakfast != null)
+                  _buildMealCard('조식', selectedMeal.breakfast!),
+                // 중식(일반)
+                if (selectedMeal.lunchNormal != null)
+                  _buildMealCard('중식(일반)', selectedMeal.lunchNormal!),
+                // 중식(특식)
+                if (selectedMeal.lunchSpecial != null)
+                  _buildMealCard('중식(특식)', selectedMeal.lunchSpecial!),
+                // 중식(간편식)
+                if (selectedMeal.lunchFast != null)
+                  _buildMealCard('중식(간편식)', selectedMeal.lunchFast!),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  // 이미지 팝업 다이얼로그
+  void _showImageDialog(String imageUrl, String title) {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (BuildContext context) {
+        return Stack(
+          children: [
+            // 전체 화면 이미지
+            Center(
+              child: InteractiveViewer(
+                minScale: 1.0,
+                maxScale: 4.0,
+                child: Image.network(
+                  imageUrl,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (context, child, loadingProgress) {
+                    if (loadingProgress == null) return child;
+                    return Center(
+                      child: CircularProgressIndicator(
+                        value: loadingProgress.expectedTotalBytes != null
+                            ? loadingProgress.cumulativeBytesLoaded /
+                                loadingProgress.expectedTotalBytes!
+                            : null,
+                        color: Colors.white,
+                      ),
+                    );
+                  },
+                  errorBuilder: (context, error, stackTrace) => const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.error_outline, size: 48, color: Colors.white),
+                        SizedBox(height: 8),
+                        Text(
+                          '이미지를 불러올 수 없습니다',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // X 버튼 (우측 상단)
+            Positioned(
+              top: 40,
+              right: 16,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.6),
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                  onPressed: () => Navigator.of(context).pop(),
+                  padding: const EdgeInsets.all(8),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // 식단 카드 빌더
+  Widget _buildMealCard(String title, MealItem mealItem) {
+    // 메뉴를 줄바꿈으로 분할 (\r\n 또는 \n)
+    final menuLines = mealItem.menu
+        .replaceAll('\r\n', '\n')
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty)
+        .toList();
+    
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3F4F6),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    color: Color(0xFF1565C0),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${menuLines.isNotEmpty ? menuLines[0] : mealItem.title}\n',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                            ),
+                          ),
+                          if (menuLines.length > 1)
+                            ...menuLines.skip(1).map(
+                              (line) => TextSpan(text: '$line\n'),
+                            ),
+                        ],
+                      ),
+                      style: const TextStyle(fontSize: 15, height: 1.3),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          // 이미지 표시
+          GestureDetector(
+            onTap: mealItem.image != null
+                ? () => _showImageDialog(mealItem.image!, title)
+                : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: mealItem.image != null
+                  ? Image.network(
+                      mealItem.image!,
+                      width: 180,
+                      height: 200,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return Container(
+                          width: 180,
+                          height: 200,
+                          color: Colors.grey.shade200,
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              value: loadingProgress.expectedTotalBytes != null
+                                  ? loadingProgress.cumulativeBytesLoaded /
+                                      loadingProgress.expectedTotalBytes!
+                                  : null,
+                              strokeWidth: 2,
+                            ),
+                          ),
+                        );
+                      },
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        width: 120,
+                        height: 120,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade200,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.restaurant, size: 40, color: Colors.grey),
+                      ),
+                    )
+                  : Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.restaurant, size: 40, color: Colors.grey),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+
