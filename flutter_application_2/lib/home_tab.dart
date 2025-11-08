@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'qr_info_page.dart'; // ✅ 중간 안내 페이지 임포트
 import 'my_info_page.dart'; // 내 정보 페이지 임포트 추가
 import 'lecture_detail_page.dart'; // 과목 상세 페이지 임포트 추가
+import 'school_notice_page.dart'; // 학교 공지 페이지 임포트 추가
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'utils/storage.dart'; // 통합 스토리지
@@ -328,7 +329,11 @@ class _HomeTabState extends State<HomeTab> {
     // 현재 요일로 초기화 (월요일=0, 금요일=4)
     final today = DateTime.now().weekday; // 1(월) ~ 7(일)
     if (today >= 1 && today <= 5) {
+      // 평일: 해당 요일 표시
       _selectedDayIndex = today - 1; // 월요일=0
+    } else {
+      // 주말(토,일): 금요일 표시
+      _selectedDayIndex = 0; // 월요일
     }
     _loadLectures();  // 서버 통신 활성화
     _loadMealMenus(); // 식단 정보 로드
@@ -521,9 +526,12 @@ class _HomeTabState extends State<HomeTab> {
 
   // 식단 정보 가져오기
   Future<void> _loadMealMenus() async {
+    print('🍽️ _loadMealMenus 함수 호출됨');
+    
     try {
       // 내 서버에서 식단 데이터 가져오기
       final accessToken = await secureStorage.read(key: accessTokenKey);
+      
       if (accessToken == null) {
         print('❌ Access Token이 없습니다.');
         if (mounted) {
@@ -533,6 +541,8 @@ class _HomeTabState extends State<HomeTab> {
         }
         return;
       }
+      
+      print('✅ Access Token 있음. 식단 API 요청 시작...');
 
       final response = await http.get(
         Uri.parse('http://lcsvictory.cloud:5250/student/meals'),
@@ -543,9 +553,11 @@ class _HomeTabState extends State<HomeTab> {
       ).timeout(const Duration(seconds: 10));
 
       print('📋 식단 API 응답 상태 코드: ${response.statusCode}');
+      print('📋 식단 API 응답 본문 길이: ${response.body.length} bytes');
       
       if (response.statusCode == 200) {
         final responseData = jsonDecode(utf8.decode(response.bodyBytes));
+        print('📋 파싱된 응답 데이터: ${responseData.keys}');
         
         if (responseData['success'] == true && responseData['data'] != null) {
           final List<dynamic> data = responseData['data'];
@@ -563,7 +575,10 @@ class _HomeTabState extends State<HomeTab> {
           
           print('✅ 식단 정보 로드 성공: ${menus.length}개');
         } else {
-          print('❌ 식단 데이터 형식 오류: ${responseData['message']}');
+          print('❌ 식단 데이터 형식 오류');
+          print('   - success: ${responseData['success']}');
+          print('   - data 존재: ${responseData['data'] != null}');
+          print('   - message: ${responseData['message']}');
           if (mounted) {
             setState(() {
               _isMealLoading = false;
@@ -572,15 +587,16 @@ class _HomeTabState extends State<HomeTab> {
         }
       } else {
         print('❌ 식단 정보 로드 실패: ${response.statusCode}');
-        print('응답 본문: ${response.body}');
+        print('   응답 본문: ${response.body}');
         if (mounted) {
           setState(() {
             _isMealLoading = false;
           });
         }
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       print('❌ 식단 정보 로드 에러: $e');
+      print('   스택 트레이스: $stackTrace');
       if (mounted) {
         setState(() {
           _isMealLoading = false;
@@ -732,15 +748,9 @@ class _HomeTabState extends State<HomeTab> {
       },
       {
         'title': '학교공지',
-        'url': null, // 나중에 별도 탭으로 구현
+        'url': null,
         'icon': Icons.announcement,
-        'type': 'tab', // 앱 내 탭으로 구현 예정
-      },
-      {
-        'title': '학과공지',
-        'url': null, // 나중에 별도 탭으로 구현
-        'icon': Icons.notifications,
-        'type': 'tab', // 앱 내 탭으로 구현 예정
+        'type': 'notice', // 학교 공지 페이지로 이동
       },
     ];
 
@@ -886,8 +896,16 @@ class _HomeTabState extends State<HomeTab> {
                               );
                             }
                           }
+                        } else if (type == 'notice') {
+                          // 학교 공지 페이지로 이동
+                          if (context.mounted) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const SchoolNoticePage()),
+                            );
+                          }
                         } else if (type == 'tab') {
-                          // 앱 내 탭으로 구현 예정
+                          // 기타 탭 기능 (미구현)
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text('${item['title']} 기능은 준비 중입니다')),
@@ -933,6 +951,9 @@ class _HomeTabState extends State<HomeTab> {
 
   // 식단 슬라이더 빌더
   Widget _buildMealSlider() {
+    print('🍽️ _buildMealSlider 호출됨');
+    print('   _mealMenus.length: ${_mealMenus.length}');
+    
     if (_mealMenus.isEmpty) {
       return Container(
         height: 250,
@@ -950,16 +971,46 @@ class _HomeTabState extends State<HomeTab> {
     final weekDays = ['월', '화', '수', '목', '금'];
     final selectedDay = weekDays[_selectedDayIndex];
     
-    // 이번 주의 월요일 날짜 계산
+    // 이번 주 또는 다음 주의 월요일 날짜 계산
     final now = DateTime.now();
-    final monday = now.subtract(Duration(days: now.weekday - 1));
+    print('🔍 현재 시간: $now');
+    print('🔍 현재 weekday: ${now.weekday} (1=월, 7=일)');
+    print('🔍 _selectedDayIndex: $_selectedDayIndex');
+    
+    DateTime monday;
+    if (now.weekday >= 6) {
+      // 토요일(6) 또는 일요일(7)이면 다음 주 월요일
+      final daysUntilNextMonday = 8 - now.weekday; // 토요일: 8-6=2, 일요일: 8-7=1
+      monday = now.add(Duration(days: daysUntilNextMonday));
+      print('🔍 주말이므로 다음 주 월요일 계산: $monday');
+    } else {
+      // 평일이면 이번 주 월요일
+      monday = now.subtract(Duration(days: now.weekday - 1));
+      print('🔍 평일이므로 이번 주 월요일 계산: $monday');
+    }
+    
     final targetDate = monday.add(Duration(days: _selectedDayIndex));
+    print('🔍 최종 targetDate: $targetDate');
+    
     final targetDateStr = '${targetDate.year}${targetDate.month.toString().padLeft(2, '0')}${targetDate.day.toString().padLeft(2, '0')}';
+    
+    print('🔍 선택된 요일: $selectedDay (인덱스: $_selectedDayIndex)');
+    print('🔍 변환된 날짜 문자열: $targetDateStr');
+    print('🔍 서버에서 받은 날짜들:');
+    for (final meal in _mealMenus) {
+      print('   - ${meal.date} (${meal.day})');
+    }
     
     final selectedMeal = _mealMenus.firstWhere(
       (meal) => meal.date == targetDateStr,
       orElse: () => MealMenu(date: '', day: ''),
     );
+    
+    print('🔍 선택된 식단: date=${selectedMeal.date}, day=${selectedMeal.day}');
+    print('🔍 조식: ${selectedMeal.breakfast != null}');
+    print('🔍 중식(일반): ${selectedMeal.lunchNormal != null}');
+    print('🔍 중식(특식): ${selectedMeal.lunchSpecial != null}');
+    print('🔍 중식(간편식): ${selectedMeal.lunchFast != null}');
 
     return Column(
       children: [

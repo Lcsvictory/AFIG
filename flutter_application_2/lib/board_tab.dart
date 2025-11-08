@@ -5,6 +5,7 @@ import 'board_category_page.dart';
 // import 'my_info_page.dart';
 import 'post_detail_page.dart';
 import 'popular_posts_page.dart';
+import 'my_posts_page.dart'; // 내가 쓴 글 페이지
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'utils/storage.dart'; // 통합 스토리지
@@ -137,6 +138,10 @@ class _BoardTabState extends State<BoardTab> {
 
               // 종류별 게시판 섹션
               _buildCategoriesSection(),
+              const SizedBox(height: 16),
+
+              // 내가 쓴 글 보기 버튼
+              _buildMyPostsButton(),
               const SizedBox(height: 20),
             ],
           ),
@@ -294,6 +299,43 @@ class _BoardTabState extends State<BoardTab> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            const Icon(Icons.chevron_right, color: Colors.black54),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 내가 쓴 글 보기 버튼
+  Widget _buildMyPostsButton() {
+    return InkWell(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MyPostsPage()),
+        );
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3F4F6),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.edit_note, size: 20, color: Colors.black87),
+            const SizedBox(width: 8),
+            const Text(
+              '내가 쓴 글 보기',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Colors.black87,
+              ),
+            ),
+            const Spacer(),
             const Icon(Icons.chevron_right, color: Colors.black54),
           ],
         ),
