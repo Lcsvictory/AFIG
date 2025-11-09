@@ -17,7 +17,7 @@
 ### 1단계: 앱 완전 재시작
 ```bash
 # 앱 제거 후 재설치 (기존 데이터 삭제)
-adb uninstall com.example.flutter_application_2
+adb uninstall com.itc.AFIG
 flutter install
 ```
 
