@@ -6,9 +6,12 @@
         android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
+
+    <!--  푸시알림을 위한 권한  -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     
     <application
-        android:label="flutter_application_2"
+        android:label="AFIG"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
