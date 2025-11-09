@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http; // HTTP 통신
 import 'my_info_page.dart';
 import 'search_page.dart';
 import 'utils/storage.dart'; // 통합 스토리지
+import 'splash_screen.dart'; // 스플래시 화면 추가
+import 'services/background_token_service.dart'; // 백그라운드 서비스
 
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
@@ -16,7 +18,8 @@ const String loginEndpoint = '/login';
 const String attendanceEndpoint = '/attendance';
 
 // 이 부분 수정 금지
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const InhatcAttendanceApp());
 }
 
@@ -36,8 +39,9 @@ class InhatcAttendanceApp extends StatelessWidget {
         ),
       ),
       debugShowCheckedModeBanner: false,
-      initialRoute: '/login',
+      initialRoute: '/',
       routes: {
+        '/': (_) => const SplashScreen(), // 스플래시 화면을 초기 화면으로
         '/login': (_) => const LoginScreen(),
         '/home': (_) => const HomeScreen(),
       },
@@ -116,6 +120,11 @@ class _LoginScreenState extends State<LoginScreen> {
           await secureStorage.write(key: refreshTokenKey, value: refreshToken);
           await secureStorage.write(key: studentNumberKey, value: _idController.text); // 학번도 저장
           
+          // 🔐 자동 로그인용 ID/PW 저장
+          await secureStorage.write(key: savedUsernameKey, value: _idController.text);
+          await secureStorage.write(key: savedPasswordKey, value: _pwdController.text);
+          print('🔐 자동 로그인 정보 저장 완료');
+          
           // 저장 후 바로 읽어서 확인
           final savedToken = await secureStorage.read(key: accessTokenKey);
           print('💾 [LOGIN-DEBUG] 저장 후 읽기 확인: ${savedToken == accessToken ? "✅ 일치" : "❌ 불일치"}');
@@ -125,6 +134,10 @@ class _LoginScreenState extends State<LoginScreen> {
           }
           
           print('✅ 로그인 성공 - 사용자: ${_idController.text}, 토큰: ${accessToken.substring(0, 30)}...');
+          
+          // 백그라운드 토큰 갱신 서비스 시작
+          await BackgroundTokenService.initialize();
+          
           if (mounted){
             Navigator.of(context).pushReplacementNamed('/home');
           }
@@ -342,8 +355,112 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // 앱 생명주기 관찰자 등록
+    WidgetsBinding.instance.addObserver(this);
+    // 최초 진입 시 토큰 확인
+    _checkAndRefreshToken();
+  }
+
+  @override
+  void dispose() {
+    // 앱 생명주기 관찰자 제거
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // 앱이 포그라운드로 돌아올 때 호출
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    
+    if (state == AppLifecycleState.resumed) {
+      print('📱 앱 포그라운드 진입 - 토큰 확인');
+      _checkAndRefreshToken();
+    }
+  }
+
+  // 토큰 확인 및 필요시 갱신
+  Future<void> _checkAndRefreshToken() async {
+    try {
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      if (accessToken == null) {
+        print('⚠️ Access Token 없음');
+        return;
+      }
+
+      // 토큰 만료 시간 확인
+      final parts = accessToken.split('.');
+      if (parts.length == 3) {
+        final payload = parts[1];
+        String normalized = payload.replaceAll('-', '+').replaceAll('_', '/');
+        while (normalized.length % 4 != 0) {
+          normalized += '=';
+        }
+
+        final decoded = jsonDecode(utf8.decode(base64Decode(normalized)));
+        final exp = decoded['exp'] as int;
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final remainingTime = exp - now;
+        final remainingHours = remainingTime / 3600;
+
+        print('🔍 [포그라운드] 토큰 남은 시간: ${remainingHours.toStringAsFixed(1)}시간');
+
+        // 22시간 이하 남았으면 갱신
+        if (remainingTime <= 79200) { // 22시간 = 79,200초
+          print('🔄 [포그라운드] 토큰 갱신 시작 (22시간 미만 남음)');
+          
+          final refreshToken = await secureStorage.read(key: refreshTokenKey);
+          if (refreshToken != null) {
+            final success = await _refreshAccessToken(refreshToken);
+            if (success) {
+              print('✅ [포그라운드] 토큰 갱신 성공');
+            } else {
+              print('❌ [포그라운드] 토큰 갱신 실패');
+            }
+          }
+        } else {
+          print('✅ [포그라운드] 토큰 충분히 유효 (갱신 불필요)');
+        }
+      }
+    } catch (e) {
+      print('❌ [포그라운드] 토큰 확인 에러: $e');
+    }
+  }
+
+  // Refresh Token으로 Access Token 갱신
+  Future<bool> _refreshAccessToken(String refreshToken) async {
+    try {
+      const serverUrl = 'http://lcsvictory.cloud:5250/refresh';
+      final response = await http.post(
+        Uri.parse(serverUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'refresh_token': refreshToken}),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        final newAccessToken = data['access_token'];
+        final newRefreshToken = data['refresh_token'];
+
+        if (newAccessToken != null) {
+          await secureStorage.write(key: accessTokenKey, value: newAccessToken);
+          if (newRefreshToken != null) {
+            await secureStorage.write(key: refreshTokenKey, value: newRefreshToken);
+          }
+          return true;
+        }
+      }
+    } catch (e) {
+      print('❌ 토큰 갱신 에러: $e');
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {

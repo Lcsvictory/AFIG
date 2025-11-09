@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'utils/storage.dart'; // 통합 스토리지
+import 'services/background_token_service.dart'; // 백그라운드 서비스
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
 const String loginEndpoint = '/login';
@@ -221,12 +222,17 @@ class _MyInfoPageState extends State<MyInfoPage> {
       // 서버 통신 중 오류가 발생해도 클라이언트에서는 로그아웃을 계속 진행합니다.
       debugPrint("로그아웃 요청 실패: $e");
     } finally {
-      // 2. 로컬 저장소에 저장된 토큰 모두 삭제
-      print('🗑️ [LOGOUT-DEBUG] 토큰 삭제 시작...');
+      // 2. 백그라운드 토큰 갱신 서비스 중지
+      await BackgroundTokenService.stop();
+      
+      // 3. 로컬 저장소에 저장된 모든 정보 삭제
+      print('🗑️ [LOGOUT-DEBUG] 토큰 및 로그인 정보 삭제 시작...');
       
       await secureStorage.delete(key: accessTokenKey);
       await secureStorage.delete(key: refreshTokenKey);
       await secureStorage.delete(key: studentNumberKey);
+      await secureStorage.delete(key: savedUsernameKey);
+      await secureStorage.delete(key: savedPasswordKey);
       
       // 삭제 후 확인
       final checkToken = await secureStorage.read(key: accessTokenKey);
@@ -235,9 +241,9 @@ class _MyInfoPageState extends State<MyInfoPage> {
         print('⚠️ [LOGOUT-DEBUG] 경고: 토큰이 삭제되지 않았습니다! $checkToken');
       }
       
-      print('✅ 로그아웃 완료 - 모든 토큰 삭제');
+      print('✅ 로그아웃 완료 - 모든 토큰 및 로그인 정보 삭제');
 
-      // 3. 로그인 화면으로 이동 (mounted 체크 추가)
+      // 4. 로그인 화면으로 이동 (mounted 체크 추가)
       if (context.mounted) {
         Navigator.of(context)
             .pushNamedAndRemoveUntil('/login', (route) => false);

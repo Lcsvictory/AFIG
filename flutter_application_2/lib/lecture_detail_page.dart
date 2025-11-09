@@ -24,6 +24,7 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
   final String _baseUrl = 'http://lcsvictory.cloud:5250';
   LectureDetail? _lectureDetail;
   bool _isLoading = true;
+  final Map<int, Submission?> _submissions = {}; // assignment.id -> Submission
 
   @override
   void initState() {
@@ -57,6 +58,9 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
             _lectureDetail = lectureDetail;
             _isLoading = false;
           });
+          
+          // 제출완료된 과제들의 제출 정보 불러오기
+          _loadSubmissions(lectureDetail.assignments);
         }
       }
     } catch (e) {
@@ -66,6 +70,66 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  // 제출된 과제 정보 불러오기
+  Future<void> _loadSubmissions(List<Assignment> assignments) async {
+    try {
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      if (accessToken == null) return;
+
+      print('=== 제출 정보 로드 시작 ===');
+      print('총 과제 수: ${assignments.length}');
+
+      for (var assignment in assignments) {
+        print('과제 ID: ${assignment.id}, 제목: ${assignment.title}, 상태: ${assignment.status}');
+        
+        // 제출 완료된 과제만 불러오기 (status 기준으로 체크)
+        if (assignment.status == '제출완료' || assignment.status == '지각제출') {
+          try {
+            final url = '$_baseUrl/student/assignments/${assignment.id}/submission';
+            print('제출 정보 요청: $url');
+            
+            final response = await http.get(
+              Uri.parse(url),
+              headers: {
+                'Authorization': 'Bearer $accessToken',
+                'Content-Type': 'application/json',
+              },
+            ).timeout(const Duration(seconds: 10));
+
+            print('응답 상태 코드: ${response.statusCode}');
+
+            if (response.statusCode == 200) {
+              final data = jsonDecode(utf8.decode(response.bodyBytes));
+              print('받은 데이터: $data');
+              
+              final submission = Submission.fromJson(data);
+              print('파싱된 제출 정보 - ID: ${submission.submissionId}, 파일 수: ${submission.files.length}');
+
+              if (mounted) {
+                setState(() {
+                  _submissions[assignment.id] = submission;
+                });
+                print('_submissions에 저장 완료: assignment.id=${assignment.id}');
+              }
+            } else {
+              print('제출 정보 조회 실패: ${response.statusCode}');
+            }
+          } catch (e) {
+            print('과제 ${assignment.id} 제출 정보 로드 실패: $e');
+            // 개별 과제 로드 실패 시 계속 진행
+            continue;
+          }
+        }
+      }
+      
+      print('=== 제출 정보 로드 완료 ===');
+      print('저장된 제출 정보 수: ${_submissions.length}');
+      print('_submissions 키: ${_submissions.keys.toList()}');
+    } catch (e) {
+      print('제출 정보 로드 에러: $e');
     }
   }
 
@@ -481,11 +545,26 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
                       ),
                     ),
                   ],
+                  // 내가 제출한 과제 섹션 (제출 완료된 경우에만 표시)
+                  if (_submissions.containsKey(assignment.id) && 
+                      _submissions[assignment.id] != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      '내가 제출한 과제',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isPast ? Colors.grey.shade500 : Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _buildMySubmissionSection(_submissions[assignment.id]!, isPast),
+                  ],
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           // 버튼
           Align(
             alignment: Alignment.centerRight,
@@ -497,8 +576,8 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
                     : Colors.grey.shade600,
                 disabledBackgroundColor: Colors.grey.shade400,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
+                  horizontal: 16,
+                  vertical: 8,
                 ),
               ),
               child: Text(
@@ -634,6 +713,157 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('다운로드 완료\n위치: ${directory.path}/${material.filename}'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      print('다운로드 에러: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('다운로드 실패: $e')),
+        );
+      }
+    }
+  }
+
+  // 내가 제출한 과제 섹션 UI
+  Widget _buildMySubmissionSection(Submission submission, bool isPast) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: isPast ? Colors.grey.shade100 : Colors.green.shade50,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isPast ? Colors.grey.shade300 : Colors.green.shade300,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 제출 일시
+          Row(
+            children: [
+              Icon(
+                Icons.check_circle,
+                size: 14,
+                color: isPast ? Colors.grey.shade500 : Colors.green.shade700,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '제출 완료: ${_formatSubmittedAt(submission.submittedAt)}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isPast ? Colors.grey.shade600 : Colors.green.shade800,
+                ),
+              ),
+            ],
+          ),
+          // 제출 설명 (있을 경우)
+          if (submission.description.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              submission.description,
+              style: TextStyle(
+                fontSize: 11,
+                color: isPast ? Colors.grey.shade600 : Colors.grey.shade700,
+              ),
+            ),
+          ],
+          // 제출 파일 목록
+          if (submission.files.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            ...submission.files.map((file) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: InkWell(
+                  onTap: () => _downloadSubmissionFile(file),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.attach_file,
+                        size: 16,
+                        color: isPast ? Colors.grey.shade400 : Colors.green.shade700,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          file.filename,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isPast ? Colors.grey.shade600 : Colors.green.shade800,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.download,
+                        size: 14,
+                        color: isPast ? Colors.grey.shade400 : Colors.green.shade600,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // 제출 일시 포맷팅
+  String _formatSubmittedAt(DateTime dateTime) {
+    return '${dateTime.year}/${dateTime.month.toString().padLeft(2, '0')}/${dateTime.day.toString().padLeft(2, '0')} '
+           '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
+  }
+
+  // 제출된 파일 다운로드
+  Future<void> _downloadSubmissionFile(SubmissionFile file) async {
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('다운로드 중...')),
+      );
+
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      if (accessToken == null) return;
+
+      Directory? directory;
+      if (Platform.isAndroid) {
+        directory = Directory('/storage/emulated/0/Download');
+        if (!await directory.exists()) {
+          directory = await getExternalStorageDirectory();
+        }
+      } else if (Platform.isIOS) {
+        directory = await getApplicationDocumentsDirectory();
+      }
+
+      if (directory == null) {
+        throw Exception('저장 경로를 찾을 수 없습니다');
+      }
+
+      final dio = Dio();
+      final filePath = '${directory.path}/${file.filename}';
+      
+      print('제출 파일 다운로드 시작: ${file.fileUrl}');
+      print('저장 경로: $filePath');
+
+      await dio.download(
+        file.fileUrl,
+        filePath,
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: {'Authorization': 'Bearer $accessToken'},
+        ),
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('다운로드 완료\n위치: ${directory.path}/${file.filename}'),
             duration: const Duration(seconds: 3),
           ),
         );

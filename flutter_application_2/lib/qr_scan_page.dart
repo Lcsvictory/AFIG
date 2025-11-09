@@ -20,12 +20,13 @@ class QrScanPage extends StatefulWidget {
 class _QrScanPageState extends State<QrScanPage> {
   final MobileScannerController _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode],
-    detectionSpeed: DetectionSpeed.noDuplicates,
+    detectionSpeed: DetectionSpeed.normal, // noDuplicates → normal로 변경
     facing: CameraFacing.back,
   );
 
-  bool _handled = false;
   bool _isProcessing = false; // API 호출 진행 상태
+  String? _lastScannedValue; // 마지막 스캔된 값 저장
+  DateTime? _lastScanTime; // 마지막 스캔 시간
 
   @override
   void dispose() {
@@ -180,21 +181,21 @@ class _QrScanPageState extends State<QrScanPage> {
     if (response != null) {
       if (response.statusCode == 200 || response.statusCode == 201) { // 201 Created도 성공으로 간주
         final responseBody = jsonDecode(utf8.decode(response.bodyBytes));
-        // 성공 메시지 구성 (서버 응답에 따라 필드명 조정 필요)
-        final String status = responseBody['status']?.toString() ?? '알 수 없음';
-        final String? studentNumber = responseBody['student_number']?.toString();
-        final String? lectureId = responseBody['lecture_id']?.toString();
+        // // 성공 메시지 구성 (서버 응답에 따라 필드명 조정 필요)
+        // final String status = responseBody['status']?.toString() ?? '알 수 없음';
+        // final String? studentNumber = responseBody['student_number']?.toString();
+        // final String? lectureId = responseBody['lecture_id']?.toString();
         
-        String successMessage = '출석 처리 요청 성공! 상태: $status';
-        if (studentNumber != null) successMessage += '학번: $studentNumber';
-        if (lectureId != null) successMessage += '강의 ID: $lectureId';
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(successMessage),
-            duration: const Duration(seconds: 3),
-          ),
-        );
+        // String successMessage = '출석 처리 요청 성공! 상태: $status ';
+        // if (studentNumber != null) successMessage += '학번: $studentNumber ';
+        // if (lectureId != null) successMessage += '강의 ID: $lectureId';
+        //
+        // ScaffoldMessenger.of(context).showSnackBar(
+        //   SnackBar(
+        //     content: Text(successMessage),
+        //     duration: const Duration(seconds: 3),
+        //   ),
+        // );
         Navigator.of(context).pop({'status': 'SUCCESS', 'data': responseBody}); // 성공 결과와 함께 QR 페이지 닫기
       } else {
         String errorMessage = '출석 처리 실패';
@@ -212,12 +213,13 @@ class _QrScanPageState extends State<QrScanPage> {
 
     setState(() {
       _isProcessing = false;
-      _handled = false; // 다른 QR을 스캔할 수 있도록 플래그 초기화
+      // _handled는 제거됨 (더 이상 사용하지 않음)
     });
   }
 
   void _onDetect(BarcodeCapture capture) async {
-    if (_handled || _isProcessing || capture.barcodes.isEmpty) return;
+    // 이미 처리 중이거나 바코드가 없으면 무시
+    if (_isProcessing || capture.barcodes.isEmpty) return;
 
     final String? value = capture.barcodes.first.rawValue;
     if (value == null || value.isEmpty) {
@@ -226,12 +228,19 @@ class _QrScanPageState extends State<QrScanPage> {
       );
       return;
     }
-    
-    // _handled를 먼저 true로 설정하여 중복 실행 방지
-    // _isProcessing은 _submitQrAttendance 내부에서 관리
-    setState(() {
-       _handled = true;
-    });
+
+    // 같은 QR 코드를 2초 이내에 중복 스캔하는 것 방지
+    final now = DateTime.now();
+    if (_lastScannedValue == value &&
+        _lastScanTime != null &&
+        now.difference(_lastScanTime!).inSeconds < 1) {
+      print('중복 스캔 방지: 같은 QR 코드 ($value)');
+      return;
+    }
+
+    // 스캔 정보 업데이트
+    _lastScannedValue = value;
+    _lastScanTime = now;
     
     await HapticFeedback.mediumImpact();
     if (!mounted) return;
@@ -259,7 +268,7 @@ class _QrScanPageState extends State<QrScanPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Colors.white,
-        title: const Text('QR 출석 스캔'),
+        title: const Text('QR 스캔'),
         centerTitle: true,
         leading: _isProcessing ? Container() : const BackButton(), // 처리 중일 때는 뒤로가기 버튼 숨김
       ),

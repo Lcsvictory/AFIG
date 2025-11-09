@@ -258,45 +258,18 @@ class CourseMaterial {
   }
 }
 
-class Submission {
-  final int id;
-  final String content;
-  final List<SubmissionFile> files;
-  final DateTime submittedAt;
-  final String status;
-
-  Submission({
-    required this.id,
-    required this.content,
-    required this.files,
-    required this.submittedAt,
-    required this.status,
-  });
-
-  factory Submission.fromJson(Map<String, dynamic> json) {
-    return Submission(
-      id: json['id'] ?? 0,
-      content: json['content'] ?? '',
-      files: (json['files'] as List? ?? [])
-          .map((f) => SubmissionFile.fromJson(f))
-          .toList(),
-      submittedAt: json['submitted_at'] != null
-          ? DateTime.parse(json['submitted_at'])
-          : DateTime.now(),
-      status: json['status'] ?? '제출완료',
-    );
-  }
-}
-
+// 제출된 파일 모델
 class SubmissionFile {
   final int id;
   final String filename;
   final String fileUrl;
+  final String? filePath; // 삭제 시 필요
 
   SubmissionFile({
     required this.id,
     required this.filename,
     required this.fileUrl,
+    this.filePath,
   });
 
   factory SubmissionFile.fromJson(Map<String, dynamic> json) {
@@ -304,6 +277,43 @@ class SubmissionFile {
       id: json['id'] ?? 0,
       filename: json['filename'] ?? '',
       fileUrl: json['file_url'] ?? '',
+      filePath: json['file_path'],
+    );
+  }
+}
+
+// 제출 정보 모델
+class Submission {
+  final int submissionId;
+  final String description;
+  final List<SubmissionFile> files;
+  final DateTime submittedAt;
+  final String status;
+
+  Submission({
+    required this.submissionId,
+    required this.description,
+    required this.files,
+    required this.submittedAt,
+    required this.status,
+  });
+
+  factory Submission.fromJson(Map<String, dynamic> json) {
+    List<SubmissionFile> fileList = [];
+    if (json['files'] != null) {
+      fileList = (json['files'] as List)
+          .map((file) => SubmissionFile.fromJson(file))
+          .toList();
+    }
+
+    return Submission(
+      submissionId: json['submission_id'] ?? 0,
+      description: json['description'] ?? '',
+      files: fileList,
+      submittedAt: json['submitted_at'] != null
+          ? DateTime.parse(json['submitted_at'])
+          : DateTime.now(),
+      status: json['status'] ?? '미제출',
     );
   }
 }

@@ -9,3 +9,5 @@ final secureStorage = FlutterSecureStorage();
 const String accessTokenKey = 'access_token';
 const String refreshTokenKey = 'refresh_token';
 const String studentNumberKey = 'student_number';
+const String savedUsernameKey = 'saved_username'; // 자동 로그인용 ID
+const String savedPasswordKey = 'saved_password'; // 자동 로그인용 PW

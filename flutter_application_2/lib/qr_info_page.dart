@@ -622,7 +622,7 @@ class _QrInfoPageState extends State<QrInfoPage> {
               height: 60,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: _canAttend() ? const Color(0xFF0A4EB7) : Colors.grey.shade400,
+                  backgroundColor: _canAttend() ? const Color(0xFF1565C0) : Colors.grey.shade400,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                   ),
@@ -633,7 +633,7 @@ class _QrInfoPageState extends State<QrInfoPage> {
                 ),
                 onPressed: _canAttend() ? _openScanner : null,
                 child: Text(
-                  _canAttend() ? 'QR 출석' : 'QR 출석 불가',
+                  _canAttend() ? 'QR 출석' : 'QR 출석',
                   style: TextStyle(
                     color: _canAttend() ? Colors.white : Colors.white70,
                   ),
