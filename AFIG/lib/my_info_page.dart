@@ -225,10 +225,10 @@ class _MyInfoPageState extends State<MyInfoPage> {
       debugPrint("로그아웃 요청 실패: $e");
     } finally {
       // 2. 백그라운드 토큰 갱신 서비스 중지
-      await BackgroundTokenService.stop();
+      // await BackgroundTokenService.stop();
       
       // ✅ FCM 토큰 해제
-      await FCMService.unregisterToken();
+      //await FCMService.unregisterToken();
       
       // 3. 로컬 저장소에 저장된 모든 정보 삭제
       print('🗑️ [LOGOUT-DEBUG] 토큰 및 로그인 정보 삭제 시작...');
@@ -442,20 +442,23 @@ class _MyInfoPageState extends State<MyInfoPage> {
 
                         // 로그아웃 버튼
                         Center(
-                          child: FilledButton(
-                            onPressed: _logout,
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-                              backgroundColor: const Color(0xFF0A4EB7),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton(
+                              onPressed: _logout,
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+                                backgroundColor: const Color(0xFF0A4EB7),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                              textStyle: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
+                              child: const Text('로그아웃'),
                             ),
-                            child: const Text('로그아웃'),
                           ),
                         ),
                       ],

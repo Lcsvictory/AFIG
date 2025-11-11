@@ -38,7 +38,7 @@ class _SplashScreenState extends State<SplashScreen> {
           print('✅ Access Token 유효 - 홈 화면 이동');
           
           // 백그라운드 토큰 갱신 서비스 시작
-          await BackgroundTokenService.initialize();
+          // await BackgroundTokenService.initialize();
           
           if (mounted) {
             Navigator.of(context).pushReplacementNamed('/home');
@@ -53,7 +53,7 @@ class _SplashScreenState extends State<SplashScreen> {
             print('✅ 토큰 갱신 성공 - 홈 화면 이동');
             
             // 백그라운드 토큰 갱신 서비스 시작
-            await BackgroundTokenService.initialize();
+            // await BackgroundTokenService.initialize();
             
             if (mounted) {
               Navigator.of(context).pushReplacementNamed('/home');
@@ -68,7 +68,7 @@ class _SplashScreenState extends State<SplashScreen> {
               print('✅ 자동 재로그인 성공 - 홈 화면 이동');
               
               // 백그라운드 토큰 갱신 서비스 시작
-              await BackgroundTokenService.initialize();
+              // await BackgroundTokenService.initialize();
               
               if (mounted) {
                 Navigator.of(context).pushReplacementNamed('/home');

@@ -559,7 +559,7 @@ class _LoginScreenState extends State<LoginScreen> {
           print('✅ 로그인 성공 - 사용자: ${_idController.text}, 토큰: ${accessToken.substring(0, 30)}...');
           
           // 백그라운드 토큰 갱신 서비스 시작
-          await BackgroundTokenService.initialize();
+          // await BackgroundTokenService.initialize();
           
           // ✅ FCM 초기화 및 토큰 등록
           await FCMService.initialize();
