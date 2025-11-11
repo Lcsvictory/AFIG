@@ -110,44 +110,6 @@ class FCMService {
     }
   }
 
-  // 3. 포그라운드 메시지 처리
-  // ⚠️ 주의: 이 함수는 더 이상 사용되지 않습니다. main()에서 직접 처리합니다.
-  // 참고용으로 남겨둠
-  static void _handleForegroundMessage(RemoteMessage message) {
-    print('📬 [포그라운드] 메시지 수신');
-    print('📬 제목: ${message.notification?.title}');
-    print('📬 내용: ${message.notification?.body}');
-    print('📬 데이터: ${message.data}');
-    
-    // 🔍 디버깅용 상세 로그
-    print('🔍 [디버그] message.notification == null? ${message.notification == null}');
-    print('🔍 [디버그] message.data.isEmpty? ${message.data.isEmpty}');
-    print('🔍 [디버그] message.data.keys: ${message.data.keys}');
-
-    // 포그라운드 알림 표시
-    if (message.notification != null) {
-      print('✅ [포그라운드] notification 필드 있음 - 알림 표시');
-      LocalNotificationService.showNotification(
-        title: message.notification!.title ?? '알림',
-        body: message.notification!.body ?? '',
-        data: message.data,
-        id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      );
-    } else if (message.data.isNotEmpty) {
-      print('✅ [포그라운드] data-only 메시지 - 알림 표시');
-      print('🔍 [디버그] data[\'title\']: ${message.data['title']}');
-      print('🔍 [디버그] data[\'body\']: ${message.data['body']}');
-      // notification이 없고 data만 있는 경우
-      LocalNotificationService.showNotification(
-        title: message.data['title'] ?? '알림',
-        body: message.data['body'] ?? '새로운 알림이 도착했습니다.',
-        data: message.data,
-        id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      );
-    } else {
-      print('⚠️ [포그라운드] notification과 data 모두 없음');
-    }
-  }
 
   // 4. 알림 탭 처리 (백그라운드 → 포그라운드, 또는 앱 종료 상태)
   // RemoteMessage 또는 Map<String, dynamic> 둘 다 처리

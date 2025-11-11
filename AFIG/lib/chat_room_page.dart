@@ -6,13 +6,21 @@ import 'models/chat_models.dart';
 import 'utils/storage.dart'; // 전역 storage 사용
 
 class ChatRoomPage extends StatefulWidget {
-  final int roomId;
+  final int? roomId;  // null이면 아직 생성되지 않은 임시 채팅방
   final String roomTitle;
+  
+  // 채팅방 생성 시 필요한 정보 (roomId가 null일 때만 사용)
+  final String? partnerId;
+  final int? postId;
+  final int? commentId;
 
   const ChatRoomPage({
     super.key,
-    required this.roomId,
+    this.roomId,  // optional로 변경
     required this.roomTitle,
+    this.partnerId,
+    this.postId,
+    this.commentId,
   });
 
   @override
@@ -29,16 +37,34 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
   bool _isPartnerLeft = false;
   IO.Socket? _socket;
   String? _myStudentNumber;
+  
+  // 🆕 동적으로 관리되는 roomId (임시 채팅방이면 null → 첫 메시지 전송 시 업데이트)
+  int? _currentRoomId;
+  bool _isCreatingRoom = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this); // 앱 생명주기 감지
+    _currentRoomId = widget.roomId;  // 초기값 설정
     _initialize();
   }
 
   Future<void> _initialize() async {
     _myStudentNumber = await secureStorage.read(key: studentNumberKey);
+    
+    // 🆕 임시 채팅방이면 빈 화면으로 시작
+    if (_currentRoomId == null) {
+      print('🆕 [채팅방] 임시 채팅방 모드 - 첫 메시지 전송 시 서버에 생성됨');
+      setState(() {
+        _isLoading = false;
+        _messages = [];
+      });
+      return;
+    }
+    
+    // 기존 채팅방이면 정상 로드
+    print('📂 [채팅방] 기존 채팅방 로드 - roomId: $_currentRoomId');
     await _loadMessages();
     await _markAsRead();
     await _connectSocket();
@@ -91,12 +117,18 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
 
   // 메시지 목록 로드
   Future<void> _loadMessages() async {
+    // 🆕 임시 채팅방이면 스킵
+    if (_currentRoomId == null) {
+      print('⚠️ [메시지 로드] 임시 채팅방 - 스킵');
+      return;
+    }
+    
     try {
       final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       final response = await http.get(
-        Uri.parse('$_baseUrl/chat/rooms/${widget.roomId}/messages'),
+        Uri.parse('$_baseUrl/chat/rooms/$_currentRoomId/messages'),
         headers: {
           'Authorization': 'Bearer $accessToken',
           'Content-Type': 'application/json',
@@ -138,12 +170,15 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
 
   // 메시지 읽음 처리
   Future<void> _markAsRead() async {
+    // 🆕 임시 채팅방이면 스킵
+    if (_currentRoomId == null) return;
+    
     try {
       final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
 
       await http.put(
-        Uri.parse('$_baseUrl/chat/rooms/${widget.roomId}/read'),
+        Uri.parse('$_baseUrl/chat/rooms/$_currentRoomId/read'),
         headers: {
           'Authorization': 'Bearer $accessToken',
           'Content-Type': 'application/json',
@@ -156,6 +191,12 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
 
   // Socket 연결
   Future<void> _connectSocket() async {
+    // 🆕 임시 채팅방이면 스킵
+    if (_currentRoomId == null) {
+      print('⚠️ [소켓 연결] 임시 채팅방 - 스킵');
+      return;
+    }
+    
     try {
       // 기존 소켓이 있으면 먼저 연결 끊기
       _disconnectSocket();
@@ -208,7 +249,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
 
       _socket!.on('connect', (_) {
         print('✅ Socket 연결 성공');
-        _socket!.emit('join_room', {'room_id': widget.roomId});
+        _socket!.emit('join_room', {'room_id': _currentRoomId});
       });
 
       _socket!.on('connect_error', (error) {
@@ -296,15 +337,33 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
   }
 
   // 메시지 전송
-  void _sendMessage() {
+  void _sendMessage() async {
     final content = _messageController.text.trim();
-    if (content.isEmpty || _socket == null || _isPartnerLeft) return;
+    if (content.isEmpty || _isPartnerLeft) return;
 
     print('📤 메시지 전송: $content');
     
+    // 🆕 임시 채팅방이면 먼저 채팅방 생성
+    if (_currentRoomId == null && !_isCreatingRoom) {
+      await _createRoomAndSendFirstMessage(content);
+      return;
+    }
+    
+    // 채팅방 생성 중이면 전송 방지
+    if (_isCreatingRoom) {
+      print('⚠️ 채팅방 생성 중 - 메시지 전송 대기');
+      return;
+    }
+    
+    // 소켓이 없으면 전송 불가
+    if (_socket == null) {
+      print('⚠️ 소켓 연결 없음 - 메시지 전송 불가');
+      return;
+    }
+    
     // Socket으로 전송
     _socket!.emit('send_message', {
-      'room_id': widget.roomId,
+      'room_id': _currentRoomId,
       'content': content,
     });
 
@@ -337,9 +396,112 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
 
     _messageController.clear();
   }
+  
+  // 🆕 채팅방 생성 후 첫 메시지 전송
+  Future<void> _createRoomAndSendFirstMessage(String content) async {
+    setState(() => _isCreatingRoom = true);
+    
+    try {
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      if (accessToken == null) {
+        throw Exception('인증 토큰이 없습니다');
+      }
+
+      print('🆕 [채팅방 생성] 서버에 채팅방 생성 요청');
+      print('  - partner_id: ${widget.partnerId}');
+      print('  - post_id: ${widget.postId}');
+      print('  - comment_id: ${widget.commentId}');
+
+      // 1. 서버에 채팅방 생성 요청
+      final response = await http.post(
+        Uri.parse('$_baseUrl/chat/rooms'),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'partner_id': widget.partnerId,
+          'post_id': widget.postId,
+          if (widget.commentId != null) 'comment_id': widget.commentId,
+        }),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        final roomId = data['room_id'];
+        
+        print('✅ [채팅방 생성] 성공 - roomId: $roomId');
+        
+        // 2. roomId 업데이트
+        setState(() {
+          _currentRoomId = roomId;
+          _isCreatingRoom = false;
+        });
+        
+        // 3. 소켓 연결
+        await _connectSocket();
+        
+        // 4. 첫 메시지 전송
+        if (_socket != null) {
+          _socket!.emit('send_message', {
+            'room_id': _currentRoomId,
+            'content': content,
+          });
+          
+          // 5. UI에 메시지 추가
+          final tempMessage = ChatMessage(
+            id: DateTime.now().millisecondsSinceEpoch,
+            senderId: _myStudentNumber ?? '',
+            content: content,
+            isRead: false,
+            createdAt: DateTime.now(),
+            isMine: true,
+          );
+          
+          if (mounted) {
+            setState(() {
+              _messages.add(tempMessage);
+            });
+            
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (_scrollController.hasClients) {
+                _scrollController.animateTo(
+                  _scrollController.position.maxScrollExtent,
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOut,
+                );
+              }
+            });
+          }
+          
+          _messageController.clear();
+        }
+      } else {
+        throw Exception('채팅방 생성 실패: ${response.statusCode}');
+      }
+    } catch (e) {
+      print('❌ [채팅방 생성] 실패: $e');
+      setState(() => _isCreatingRoom = false);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('채팅방 생성에 실패했습니다: $e')),
+        );
+      }
+    }
+  }
 
   // 채팅방 나가기
   Future<void> _leaveRoom() async {
+    // 🆕 임시 채팅방이면 그냥 나가기
+    if (_currentRoomId == null) {
+      print('🚪 [채팅방 나가기] 임시 채팅방 - 서버에 생성되지 않았으므로 그냥 나가기');
+      if (mounted) {
+        Navigator.pop(context, false);
+      }
+      return;
+    }
+    
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -366,7 +528,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
       if (accessToken == null) return;
 
       final response = await http.delete(
-        Uri.parse('$_baseUrl/chat/rooms/${widget.roomId}/leave'),
+        Uri.parse('$_baseUrl/chat/rooms/$_currentRoomId/leave'),
         headers: {
           'Authorization': 'Bearer $accessToken',
         },

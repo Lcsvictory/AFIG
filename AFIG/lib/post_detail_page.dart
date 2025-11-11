@@ -908,82 +908,108 @@ class _PostDetailPageState extends State<PostDetailPage> with WidgetsBindingObse
     );
   }
 
-  // 쪽지 보내기 (채팅방 생성 또는 이동)
+  // 쪽지 보내기 (기존 채팅방 확인 후 이동)
   Future<void> _sendMessage(String partnerId, int postId, int? commentId) async {
+    print('🔍 [쪽지 보내기] 기존 채팅방 확인 중');
+    print('  - partner_id: $partnerId');
+    print('  - post_id: $postId');
+    print('  - comment_id: $commentId');
+
     try {
       final accessToken = await secureStorage.read(key: accessTokenKey);
-      if (accessToken == null) return;
+      if (accessToken == null) {
+        print('❌ 토큰 없음 - 로그인 필요');
+        return;
+      }
 
-      // 디버그 로그
-      print('🔍 [채팅방 생성] 요청 데이터:');
-      print('  - partner_id: $partnerId');
-      print('  - post_id: $postId');
-      print('  - comment_id: $commentId');
-
-      // 채팅방 생성 또는 기존 채팅방 조회
-      final requestBody = {
-        'partner_id': partnerId,
-        'post_id': postId,
-        if (commentId != null) 'comment_id': commentId,
-      };
-      
-      print('📤 Request Body: ${jsonEncode(requestBody)}');
-
-      final response = await http.post(
-        Uri.parse('http://lcsvictory.cloud:5250/chat/rooms'),
+      // 1. GET /chat/rooms 호출하여 채팅방 목록 조회
+      final serverUrl = 'http://lcsvictory.cloud:5250/chat/rooms';
+      final response = await http.get(
+        Uri.parse(serverUrl),
         headers: {
           'Authorization': 'Bearer $accessToken',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode(requestBody),
       ).timeout(const Duration(seconds: 10));
 
-      print('📥 Response Status: ${response.statusCode}');
-      print('📥 Response Body: ${utf8.decode(response.bodyBytes)}');
+      if (response.statusCode == 200) {
+        final json = jsonDecode(utf8.decode(response.bodyBytes));
+        final rooms = json['rooms'] as List<dynamic>;
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final data = jsonDecode(utf8.decode(response.bodyBytes));
-        final roomId = data['room_id'];
-        final roomTitle = data['title'];
+        // 2. 같은 partnerId를 가진 채팅방 찾기
+        final existingRoom = rooms.firstWhere(
+          (room) => room['partner_id'] == partnerId,
+          orElse: () => null,
+        );
 
+        if (existingRoom != null) {
+          // 기존 채팅방이 있으면 해당 채팅방으로 이동
+          print('✅ 기존 채팅방 발견 - roomId: ${existingRoom['id']}');
+          if (mounted) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ChatRoomPage(
+                  roomId: existingRoom['id'],
+                  roomTitle: existingRoom['title'],
+                  partnerId: partnerId,
+                  postId: postId,
+                  commentId: commentId,
+                ),
+              ),
+            );
+          }
+        } else {
+          // 기존 채팅방이 없으면 임시 채팅방으로 이동
+          print('📝 기존 채팅방 없음 - 임시 채팅방 생성');
+          if (mounted) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ChatRoomPage(
+                  roomId: null,  // null = 임시 채팅방
+                  roomTitle: _post!.title,  // 게시글 제목 사용
+                  partnerId: partnerId,
+                  postId: postId,
+                  commentId: commentId,
+                ),
+              ),
+            );
+          }
+        }
+      } else {
+        print('⚠️ API 에러: ${response.statusCode}');
+        // 에러 시 임시 채팅방으로 fallback
         if (mounted) {
           Navigator.push(
             context,
             MaterialPageRoute(
               builder: (_) => ChatRoomPage(
-                roomId: roomId,
-                roomTitle: roomTitle,
+                roomId: null,
+                roomTitle: _post!.title,
+                partnerId: partnerId,
+                postId: postId,
+                commentId: commentId,
               ),
             ),
           );
         }
-      } else if (response.statusCode == 400) {
-        final errorData = jsonDecode(utf8.decode(response.bodyBytes));
-        final errorMessage = errorData['message'] ?? '채팅방 생성에 실패했습니다';
-        
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(errorMessage)),
-          );
-        }
-      } else if (response.statusCode == 403) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('나간 채팅방은 재입장할 수 없습니다')),
-          );
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('채팅방 생성에 실패했습니다')),
-          );
-        }
       }
     } catch (e) {
-      print('❌ 쪽지 보내기 에러: $e');
+      print('❌ 채팅방 확인 에러: $e');
+      // 에러 시 임시 채팅방으로 fallback
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('네트워크 오류가 발생했습니다')),
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ChatRoomPage(
+              roomId: null,
+              roomTitle: _post!.title,
+              partnerId: partnerId,
+              postId: postId,
+              commentId: commentId,
+            ),
+          ),
         );
       }
     }

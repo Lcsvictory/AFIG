@@ -101,7 +101,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
 
       if (response.statusCode == 200) {
         print('✅ [알림 설정] 업데이트 성공');
-        _showSuccessSnackBar('설정이 저장되었습니다');
+        // _showSuccessSnackBar('설정이 저장되었습니다');
       } else {
         throw Exception('응답 코드: ${response.statusCode}');
       }
