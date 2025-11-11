@@ -1,5 +1,5 @@
-name: flutter_application_2
-description: "A new Flutter project."
+name: afig
+description: "All for inhatc students."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -42,6 +42,8 @@ dependencies:
   flutter_local_notifications: ^17.0.0  # 푸시 알림
   timeago: ^3.6.1  # 시간 표시
   url_launcher: ^6.2.5  # URL 열기
+  firebase_core: ^2.24.0  # Firebase 핵심
+  firebase_messaging: ^14.7.0  # FCM 푸시 알림
 
 dev_dependencies:
   flutter_test:
