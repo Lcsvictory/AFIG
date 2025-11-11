@@ -19,7 +19,7 @@ class ChatRoomPage extends StatefulWidget {
   State<ChatRoomPage> createState() => _ChatRoomPageState();
 }
 
-class _ChatRoomPageState extends State<ChatRoomPage> {
+class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver {
   final String _baseUrl = 'http://lcsvictory.cloud:5250';
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
@@ -33,6 +33,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this); // 앱 생명주기 감지
     _initialize();
   }
 
@@ -45,11 +46,47 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _messageController.dispose();
     _scrollController.dispose();
-    _socket?.disconnect();
-    _socket?.dispose();
+    _disconnectSocket();
     super.dispose();
+  }
+
+  // 앱 생명주기 변화 감지
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      // 백그라운드로 전환되면 즉시 소켓 연결 끊기
+      print('🔴 [생명주기] 백그라운드 전환 감지 - 소켓 연결 즉시 종료');
+      _disconnectSocket();
+    } else if (state == AppLifecycleState.resumed) {
+      // 포그라운드로 돌아오면 메시지 목록 새로고침 후 소켓 재연결
+      print('🟢 [생명주기] 포그라운드 복귀 - 메시지 새로고침 및 소켓 재연결');
+      _loadMessages().then((_) {
+        // 메시지 로드 완료 후 소켓 재연결 및 읽음 처리
+        _connectSocket();
+        _markAsRead();
+      });
+    }
+  }
+
+  // 소켓 연결 끊기 (별도 메서드로 분리)
+  void _disconnectSocket() {
+    if (_socket != null) {
+      print('🔌 Socket 연결 끊기 시작');
+      try {
+        _socket!.disconnect();
+        _socket!.dispose();
+        _socket = null;
+        print('✅ Socket 연결 끊기 완료');
+      } catch (e) {
+        print('⚠️ Socket 연결 끊기 중 에러 (무시 가능): $e');
+        _socket = null; // 에러가 발생해도 null로 설정
+      }
+    }
   }
 
   // 메시지 목록 로드
@@ -121,12 +158,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   Future<void> _connectSocket() async {
     try {
       // 기존 소켓이 있으면 먼저 연결 끊기
-      if (_socket != null) {
-        print('🔄 기존 Socket 연결 해제 중...');
-        _socket!.disconnect();
-        _socket!.dispose();
-        _socket = null;
-      }
+      _disconnectSocket();
 
       // 매번 최신 토큰 읽기
       print('📖 [DEBUG] Storage에서 토큰 읽기 시작...');
@@ -169,6 +201,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         'autoConnect': false,
         'forceNew': true, // 강제로 새 연결 생성 (캐시 방지)
         'query': {'token': accessToken},  // ✅ query 사용
+        'reconnection': false, // 자동 재연결 비활성화 (수동 제어)
       });
 
       _socket!.connect();
@@ -179,7 +212,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
       });
 
       _socket!.on('connect_error', (error) {
-        print('❌ Socket 연결 에러: $error');
+        // 백그라운드 전환 시 발생하는 네트워크 에러는 무시
+        print('⚠️ Socket 연결 에러 (무시): $error');
       });
 
       _socket!.on('receive_message', (data) {
@@ -248,11 +282,16 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         }
       });
 
-      _socket!.on('disconnect', (_) {
-        print('Socket 연결 끊김');
+      _socket!.on('disconnect', (reason) {
+        print('🔴 Socket 연결 끊김 - 이유: $reason');
+      });
+
+      _socket!.on('error', (error) {
+        // 일반적인 에러도 무시 (백그라운드 전환 시 발생 가능)
+        print('⚠️ Socket 에러 (무시): $error');
       });
     } catch (e) {
-      print('Socket 연결 에러: $e');
+      print('⚠️ Socket 연결 중 예외 발생: $e');
     }
   }
 

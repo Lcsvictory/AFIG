@@ -6,21 +6,440 @@ import 'chat_tab.dart'; // 채팅 탭 추가
 import 'timetable_tab.dart'; // 시간표 탭 추가
 import 'dart:convert'; // JSON 인코딩/디코딩을 위해 필요
 import 'package:http/http.dart' as http; // HTTP 통신
+import 'package:dio/dio.dart'; // Dio HTTP 클라이언트
 import 'my_info_page.dart';
 import 'search_page.dart';
 import 'utils/storage.dart'; // 통합 스토리지
 import 'splash_screen.dart'; // 스플래시 화면 추가
 import 'services/background_token_service.dart'; // 백그라운드 서비스
+import 'package:firebase_core/firebase_core.dart'; // Firebase 핵심
+import 'package:firebase_messaging/firebase_messaging.dart'; // FCM
+import 'services/fcm_service.dart'; // FCM 서비스
+import 'utils/local_notification_service.dart'; // 로컬 알림 (백그라운드 핸들러용)
+import 'screens/notification_history_screen.dart'; // 알림 히스토리 화면
+import 'post_detail_page.dart'; // 게시글 상세 (알림 네비게이션용)
+import 'chat_room_page.dart'; // 채팅방 (알림 네비게이션용)
+import 'board_category_page.dart'; // 게시판 카테고리 (알림 네비게이션용)
+import 'models/board_models.dart'; // BoardCategory enum
 
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
 const String loginEndpoint = '/login';
 const String attendanceEndpoint = '/attendance';
+// NavigatorKey (FCM 딥링킹용)
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+// 백그라운드 메시지 핸들러 (Top-level 함수)
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+  print('📩 [백그라운드] FCM 메시지 처리: ${message.notification?.title}');
+  print('📩 [백그라운드] 데이터: ${message.data}');
+  
+  // 백그라운드에서도 알림 채널을 사용할 수 있도록 LocalNotificationService 초기화
+  // 단, 콜백은 설정하지 않음 (백그라운드에서는 FCM이 자동으로 알림 표시)
+  try {
+    await LocalNotificationService.initialize();
+    print('✅ [백그라운드] LocalNotificationService 초기화 완료');
+  } catch (e) {
+    print('❌ [백그라운드] LocalNotificationService 초기화 실패: $e');
+  }
+  
+  await FCMService.handleBackgroundMessage(message);
+}
 
 // 이 부분 수정 금지
 void main() async {
+  print('🚀🚀🚀 [Main] 앱 시작!');
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Firebase 초기화
+  print('🔧 [Main] Firebase 초기화 중...');
+  await Firebase.initializeApp();
+  print('✅ [Main] Firebase 초기화 완료');
+  
+  // LocalNotificationService 초기화 (알림 채널 생성 + 클릭 콜백 설정)
+  // 백그라운드에서도 알림이 제대로 표시되도록 앱 시작 시 초기화
+  print('🔧 [Main] LocalNotificationService 초기화 중...');
+  await LocalNotificationService.initialize(
+    onTap: (data) {
+      print('🔔 [Main] 로컬 알림 클릭: $data');
+      _handleBackgroundNotificationTap(data);
+    },
+  );
+  print('✅ [Main] LocalNotificationService 초기화 완료');
+  
+  // FCM 백그라운드 핸들러 등록
+  print('🔧 [Main] FCM 백그라운드 핸들러 등록 중...');
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+  print('✅ [Main] FCM 백그라운드 핸들러 등록 완료');
+  
+  // 🔥 중요: 포그라운드 메시지 리스너 등록 (앱 시작 시점)
+  print('🔧 [Main] 포그라운드 FCM 리스너 등록 중...');
+  FirebaseMessaging.onMessage.listen(
+    (RemoteMessage message) {
+      print('📬📬📬 [Main] 포그라운드 FCM 메시지 수신!');
+      print('📬 [Main] messageId: ${message.messageId}');
+      print('📬 [Main] sentTime: ${message.sentTime}');
+      print('📬 [Main] notification: ${message.notification?.toMap()}');
+      print('📬 [Main] data: ${message.data}');
+      print('📬 [Main] data type: ${message.data['type']}');  // 타입 확인
+      
+      // LocalNotificationService를 통해 알림 표시
+      if (message.notification != null) {
+        print('✅ [Main] notification 필드 있음 - 알림 표시');
+        LocalNotificationService.showNotification(
+          title: message.notification!.title ?? '알림',
+          body: message.notification!.body ?? '',
+          data: message.data,
+          id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        );
+      } else if (message.data.isNotEmpty) {
+        print('✅ [Main] data-only 메시지 - 알림 표시');
+        print('🔍 [Main] data.keys: ${message.data.keys}');
+        print('🔍 [Main] data[\'title\']: ${message.data['title']}');
+        print('🔍 [Main] data[\'body\']: ${message.data['body']}');
+        LocalNotificationService.showNotification(
+          title: message.data['title'] ?? '알림',
+          body: message.data['body'] ?? '새로운 알림이 도착했습니다.',
+          data: message.data,
+          id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        );
+      } else {
+        print('⚠️ [Main] notification과 data 모두 없음');
+      }
+    },
+    onError: (error) {
+      print('❌❌❌ [Main] FCM onMessage 에러: $error');
+    },
+    onDone: () {
+      print('⚠️⚠️⚠️ [Main] FCM onMessage 스트림 종료됨');
+    },
+    cancelOnError: false,
+  );
+  print('✅ [Main] 포그라운드 FCM 리스너 등록 완료');
+  
+  // 🔥 중요: 백그라운드 알림 클릭 리스너 등록
+  // 앱 시작 시점에 등록해야 로그인 전에도 작동함
+  FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+    print('🔔 [Main] 백그라운드 알림 클릭 감지!');
+    print('🔔 [Main] 데이터: ${message.data}');
+    
+    // FCMService가 초기화되지 않았을 수 있으므로 직접 처리
+    // 로그인 후 홈 화면에서 네비게이션 실행
+    Future.delayed(const Duration(seconds: 1), () {
+      if (navigatorKey.currentState != null) {
+        _handleBackgroundNotificationTap(message.data);
+      } else {
+        // 아직 앱이 완전히 로드되지 않았다면 추가 대기
+        print('⏳ [Main] 앱 로드 대기 중...');
+        Future.delayed(const Duration(seconds: 2), () {
+          _handleBackgroundNotificationTap(message.data);
+        });
+      }
+    });
+  });
+  
+  // 앱이 종료된 상태에서 알림 클릭으로 실행된 경우
+  final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+  if (initialMessage != null) {
+    print('🔔 [Main] 종료 상태에서 알림으로 앱 실행!');
+    print('🔔 [Main] 데이터: ${initialMessage.data}');
+    
+    // 앱 완전 로드 후 처리
+    Future.delayed(const Duration(seconds: 2), () {
+      _handleBackgroundNotificationTap(initialMessage.data);
+    });
+  }
+  
   runApp(const InhatcAttendanceApp());
+}
+
+// 백그라운드 알림 클릭 처리 헬퍼 함수
+void _handleBackgroundNotificationTap(Map<String, dynamic> data) {
+  print('🧭 [Main] 알림 네비게이션 시작 - 데이터: $data');
+  
+  if (navigatorKey.currentState == null) {
+    print('❌ [Main] NavigatorState가 아직 준비되지 않음');
+    return;
+  }
+  
+  // 알림 ID가 있으면 읽음 처리
+  final notificationId = data['notification_id'];
+  if (notificationId != null) {
+    _markNotificationAsRead(notificationId.toString());
+  }
+  
+  final type = data['type'];
+  print('🧭 [Main] 타입: $type');
+  
+  switch (type) {
+    case 'post_comment':
+    case 'comment_reply':
+      final postId = data['post_id'];
+      if (postId != null) {
+        print('📍 [Main] 게시글 상세로 이동: $postId');
+        _navigateToPostWithContext(int.parse(postId.toString()), data);
+      }
+      break;
+      
+    case 'chat_message':
+      final chatRoomId = data['chat_room_id'];
+      final roomTitle = data['room_title'] ?? '채팅방';
+      if (chatRoomId != null) {
+        print('📍 [Main] 채팅방으로 이동: $chatRoomId');
+        _navigateToChatWithContext(int.parse(chatRoomId.toString()), roomTitle.toString());
+      }
+      break;
+      
+    default:
+      print('⚠️ [Main] 알 수 없는 타입: $type');
+  }
+}
+
+// 게시글로 올바른 경로로 이동 (게시판 탭 → 카테고리 → 게시글)
+void _navigateToPostWithContext(int postId, Map<String, dynamic> data) {
+  // 🔍 Navigator의 현재 라우트 확인 (백그라운드에서도 작동)
+  bool isAlreadyInSamePost = false;
+  
+  navigatorKey.currentState?.popUntil((route) {
+    // 최상위 라우트를 확인
+    if (route.settings.name == '/post_detail') {
+      final args = route.settings.arguments;
+      if (args is Map && args['postId'] == postId) {
+        print('✅ [Main] 이미 같은 게시글 화면 감지 - postId: $postId');
+        isAlreadyInSamePost = true;
+      }
+    }
+    return true; // popUntil을 중단하지 않고 모든 라우트 확인만 함
+  });
+  
+  if (isAlreadyInSamePost) {
+    print('✅ [Main] 같은 게시글에서 알림 수신 - 네비게이션 스킵 (포그라운드 복귀 시 자동 새로고침)');
+    // 이미 같은 게시글에 있으면 아무것도 하지 않음
+    // PostDetailPage의 didChangeAppLifecycleState에서 포그라운드 복귀 시
+    // 자동으로 게시글 및 댓글 새로고침됨
+    return;
+  }
+  
+  // 카테고리 정보 추출 (서버에서 category_id를 보내야 함)
+  final categoryId = data['category_id'];
+  BoardCategory? category;
+  
+  if (categoryId != null) {
+    switch (categoryId.toString()) {
+      case '1':
+      case 'free':
+        category = BoardCategory.free;
+        break;
+      case '2':
+      case 'market':
+        category = BoardCategory.market;
+        break;
+      case '3':
+      case 'info':
+        category = BoardCategory.info;
+        break;
+      case '4':
+      case 'hobby':
+        category = BoardCategory.hobby;
+        break;
+      default:
+        print('⚠️ [Main] 알 수 없는 카테고리 ID: $categoryId');
+    }
+  }
+  
+  // 🎯 한 번에 올바른 네비게이션 스택 구축
+  // HomeScreen(게시판 탭) → BoardCategoryPage → PostDetailPage
+  navigatorKey.currentState!.pushAndRemoveUntil(
+    MaterialPageRoute(
+      builder: (_) => const HomeScreen(initialTabIndex: 2),
+    ),
+    (route) => false,  // 모든 이전 라우트 제거
+  );
+  
+  // 약간의 딜레이 후 스택에 추가 (HomeScreen이 빌드될 시간 확보)
+  Future.delayed(const Duration(milliseconds: 50), () {
+    if (category != null) {
+      // 카테고리 페이지 추가 (렌더링되지만 즉시 게시글로 이동)
+      navigatorKey.currentState!.push(
+        MaterialPageRoute(
+          builder: (_) => BoardCategoryPage(category: category!),
+        ),
+      );
+      
+      // 즉시 게시글 페이지 추가
+      Future.delayed(const Duration(milliseconds: 50), () {
+        navigatorKey.currentState!.push(
+          MaterialPageRoute(
+            settings: RouteSettings(
+              name: '/post_detail',
+              arguments: {'postId': postId},
+            ),
+            builder: (_) => PostDetailPage(postId: postId),
+          ),
+        );
+      });
+    } else {
+      // category_id가 없으면 바로 게시글로 이동
+      print('⚠️ [Main] category_id 없음 - 바로 게시글로 이동');
+      navigatorKey.currentState!.push(
+        MaterialPageRoute(
+          settings: RouteSettings(
+            name: '/post_detail',
+            arguments: {'postId': postId},
+          ),
+          builder: (_) => PostDetailPage(postId: postId),
+        ),
+      );
+    }
+  });
+}
+
+// 카테고리를 거쳐서 게시글로 이동 - 더 이상 사용하지 않음
+// (참고용으로 남겨둠)
+void _navigateThroughCategoryOld(String categoryId, int postId) {
+  // 카테고리 ID를 BoardCategory로 변환
+  BoardCategory? category;
+  switch (categoryId) {
+    case '1':
+    case 'free':
+      category = BoardCategory.free;
+      break;
+    case '2':
+    case 'market':
+      category = BoardCategory.market;
+      break;
+    case '3':
+    case 'info':
+      category = BoardCategory.info;
+      break;
+    case '4':
+    case 'hobby':
+      category = BoardCategory.hobby;
+      break;
+    default:
+      print('⚠️ [Main] 알 수 없는 카테고리 ID: $categoryId');
+  }
+  
+  if (category != null) {
+    // 카테고리 페이지로 이동
+    navigatorKey.currentState!.push(
+      MaterialPageRoute(
+        builder: (_) => BoardCategoryPage(category: category!),
+      ),
+    ).then((_) {
+      // 카테고리 페이지가 렌더링된 후 게시글로 이동
+      Future.delayed(const Duration(milliseconds: 50), () {
+        navigatorKey.currentState!.push(
+          MaterialPageRoute(
+            settings: RouteSettings(
+              name: '/post_detail',
+              arguments: {'postId': postId},
+            ),
+            builder: (_) => PostDetailPage(postId: postId),
+          ),
+        );
+      });
+    });
+  } else {
+    // 카테고리를 알 수 없으면 바로 게시글로 이동
+    navigatorKey.currentState!.push(
+      MaterialPageRoute(
+        settings: RouteSettings(
+          name: '/post_detail',
+          arguments: {'postId': postId},
+        ),
+        builder: (_) => PostDetailPage(postId: postId),
+      ),
+    );
+  }
+}
+
+// 채팅방으로 올바른 경로로 이동 (채팅 탭 → 채팅방)
+void _navigateToChatWithContext(int chatRoomId, String roomTitle) {
+  // 🔍 Navigator의 현재 라우트 확인 (백그라운드에서도 작동)
+  bool isAlreadyInSameChatRoom = false;
+  
+  navigatorKey.currentState?.popUntil((route) {
+    // 최상위 라우트를 확인
+    if (route.settings.name == '/chat_room') {
+      final args = route.settings.arguments;
+      if (args is Map && args['roomId'] == chatRoomId) {
+        print('✅ [Main] 이미 같은 채팅방 화면 감지 - roomId: $chatRoomId');
+        isAlreadyInSameChatRoom = true;
+      }
+    }
+    return true; // popUntil을 중단하지 않고 모든 라우트 확인만 함
+  });
+  
+  if (isAlreadyInSameChatRoom) {
+    print('✅ [Main] 같은 채팅방에서 알림 수신 - 네비게이션 스킵 (포그라운드 복귀만 처리)');
+    // 이미 같은 채팅방에 있으면 아무것도 하지 않음
+    // ChatRoomPage의 didChangeAppLifecycleState에서 포그라운드 복귀 시
+    // 자동으로 소켓 재연결 및 읽음 처리됨
+    return;
+  }
+  
+  // 1단계: 홈 화면으로 돌아가되 채팅 탭(index=3)을 선택
+  navigatorKey.currentState!.pushAndRemoveUntil(
+    MaterialPageRoute(
+      builder: (_) => const HomeScreen(initialTabIndex: 3),
+    ),
+    (route) => false,  // 모든 이전 라우트 제거
+  );
+  
+  // 2단계: 약간의 딜레이 후 채팅방으로 이동
+  Future.delayed(const Duration(milliseconds: 100), () {
+    navigatorKey.currentState!.push(
+      MaterialPageRoute(
+        settings: RouteSettings(
+          name: '/chat_room',
+          arguments: {'roomId': chatRoomId},
+        ),
+        builder: (_) => ChatRoomPage(
+          roomId: chatRoomId,
+          roomTitle: roomTitle,
+        ),
+      ),
+    ).then((shouldRefresh) {
+      // 채팅방에서 나올 때 채팅 목록 새로고침
+      if (shouldRefresh == true) {
+        print('🔄 [Main] 채팅방에서 나옴 - 채팅 목록 새로고침 트리거');
+        // ChatTab에게 새로고침 신호 보내기
+        // (ChatTab에서 처리할 수 있도록 이벤트 발생)
+      }
+    });
+  });
+}
+
+// 알림 읽음 처리 함수
+Future<void> _markNotificationAsRead(String notificationId) async {
+  try {
+    final accessToken = await secureStorage.read(key: accessTokenKey);
+    if (accessToken == null) {
+      print('⚠️ [알림 읽음] Access Token 없음');
+      return;
+    }
+    
+    print('📤 [알림 읽음] 알림 ID $notificationId 읽음 처리 시작');
+    
+    final response = await http.put(
+      Uri.parse('$baseUrl/notifications/$notificationId/read'),
+      headers: {
+        'Authorization': 'Bearer $accessToken',
+        'Content-Type': 'application/json',
+      },
+    ).timeout(const Duration(seconds: 5));
+    
+    if (response.statusCode == 200) {
+      print('✅ [알림 읽음] 알림 ID $notificationId 읽음 처리 완료');
+    } else {
+      print('❌ [알림 읽음] 실패: ${response.statusCode}');
+    }
+  } catch (e) {
+    print('❌ [알림 읽음] 오류: $e');
+  }
 }
 
 class InhatcAttendanceApp extends StatelessWidget {
@@ -28,7 +447,11 @@ class InhatcAttendanceApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // FCM NavigatorKey 설정 (앱 빌드 시점에 설정)
+    FCMService.setNavigatorKey(navigatorKey);
+    
     return MaterialApp(
+      navigatorKey: navigatorKey,
       title: 'ALL for 인공',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1565C0)),
@@ -137,6 +560,9 @@ class _LoginScreenState extends State<LoginScreen> {
           
           // 백그라운드 토큰 갱신 서비스 시작
           await BackgroundTokenService.initialize();
+          
+          // ✅ FCM 초기화 및 토큰 등록
+          await FCMService.initialize();
           
           if (mounted){
             Navigator.of(context).pushReplacementNamed('/home');
@@ -350,19 +776,32 @@ class _LoginScreenState extends State<LoginScreen> {
 
 // 메인화면(HomeScreen)에서 HomeTab만 외부 파일에서 사용
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final int? initialTabIndex;  // 초기 탭 인덱스 (알림에서 왔을 때)
+  
+  const HomeScreen({
+    super.key,
+    this.initialTabIndex,
+  });
+  
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
+  int _unreadNotificationCount = 0;
 
   @override
   void initState() {
     super.initState();
+    // 초기 탭 설정 (알림에서 왔을 때)
+    if (widget.initialTabIndex != null) {
+      _currentIndex = widget.initialTabIndex!;
+    }
     // 앱 생명주기 관찰자 등록
     WidgetsBinding.instance.addObserver(this);
+    // 읽지 않은 알림 개수 가져오기
+    _fetchUnreadNotificationCount();
     // 최초 진입 시 토큰 확인
     _checkAndRefreshToken();
   }
@@ -380,8 +819,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     
     if (state == AppLifecycleState.resumed) {
-      print('📱 앱 포그라운드 진입 - 토큰 확인');
+      print('📱 앱이 포그라운드로 돌아옴 - 토큰 확인 시작');
       _checkAndRefreshToken();
+      _fetchUnreadNotificationCount(); // 알림 개수 갱신
+    }
+  }
+
+  // 읽지 않은 알림 개수 가져오기
+  Future<void> _fetchUnreadNotificationCount() async {
+    try {
+      final accessToken = await secureStorage.read(key: accessTokenKey);
+      if (accessToken == null) return;
+
+      final dio = Dio();
+      final response = await dio.get(
+        'http://lcsvictory.cloud:5250/notifications/history',
+        queryParameters: {'unread_only': 'true'},  // 문자열 'true'로 전송
+        options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+      );
+
+      if (response.statusCode == 200) {
+        // API 응답 구조: { notifications: [], pagination: {} }
+        final notifications = response.data['notifications'] as List?;
+        if (mounted) {
+          setState(() {
+            _unreadNotificationCount = notifications?.length ?? 0;
+          });
+        }
+      }
+    } catch (e) {
+      print('❌ 읽지 않은 알림 개수 조회 실패: $e');
     }
   }
 
@@ -478,7 +945,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         toolbarHeight: 64,
         titleSpacing: 0,
         title: Padding(
-          padding: const EdgeInsets.only(left: 32), // ← 오른쪽으로 이동
+          padding: const EdgeInsets.only(left: 20), // ← 오른쪽으로 이동
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -537,6 +1004,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   },
                   splashRadius: 22,
                 ),
+              // 알림 아이콘 (홈탭에서만 표시)
+              if (_currentIndex == 0)
+                IconButton(
+                  icon: Badge(
+                    isLabelVisible: _unreadNotificationCount > 0,
+                    backgroundColor: Colors.red,
+                    label: _unreadNotificationCount > 99 
+                      ? const Text('99+', style: TextStyle(fontSize: 9))
+                      : Text('$_unreadNotificationCount', style: const TextStyle(fontSize: 10)),
+                    child: const Icon(Icons.notifications_outlined, color: Colors.black87, size: 26),
+                  ),
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const NotificationHistoryScreen()),
+                    );
+                    // 알림 화면에서 돌아올 때 개수 갱신
+                    _fetchUnreadNotificationCount();
+                  },
+                  splashRadius: 22,
+                ),
+              // 마이페이지 아이콘
               IconButton(
                 icon: const Icon(Icons.person, color: Colors.black87, size: 26),
                 onPressed: () {
@@ -586,6 +1075,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           setState(() {
             _currentIndex = idx;
           });
+          // 홈탭으로 이동할 때마다 알림 개수 갱신
+          if (idx == 0) {
+            _fetchUnreadNotificationCount();
+          }
         },
       ),
     );

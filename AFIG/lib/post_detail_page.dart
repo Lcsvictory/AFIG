@@ -24,7 +24,7 @@ class PostDetailPage extends StatefulWidget {
   State<PostDetailPage> createState() => _PostDetailPageState();
 }
 
-class _PostDetailPageState extends State<PostDetailPage> {
+class _PostDetailPageState extends State<PostDetailPage> with WidgetsBindingObserver {
   final _commentController = TextEditingController();
   final _cookieManager = CookieManager();
   
@@ -38,13 +38,27 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this); // 앱 생명주기 감지
     _loadPostDetail();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _commentController.dispose();
     super.dispose();
+  }
+
+  // 앱 생명주기 변화 감지
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    
+    if (state == AppLifecycleState.resumed) {
+      // 포그라운드로 돌아오면 게시글 새로고침
+      print('🟢 [생명주기] 포그라운드 복귀 - 게시글 새로고침');
+      _loadPostDetail();
+    }
   }
 
   // 시간 차이 계산 함수

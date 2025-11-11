@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'utils/storage.dart'; // 통합 스토리지
 import 'services/background_token_service.dart'; // 백그라운드 서비스
+import 'services/fcm_service.dart'; // FCM 서비스
+import 'screens/notification_settings_screen.dart'; // 알림 설정 화면
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
 const String loginEndpoint = '/login';
@@ -225,6 +227,9 @@ class _MyInfoPageState extends State<MyInfoPage> {
       // 2. 백그라운드 토큰 갱신 서비스 중지
       await BackgroundTokenService.stop();
       
+      // ✅ FCM 토큰 해제
+      await FCMService.unregisterToken();
+      
       // 3. 로컬 저장소에 저장된 모든 정보 삭제
       print('🗑️ [LOGOUT-DEBUG] 토큰 및 로그인 정보 삭제 시작...');
       
@@ -396,6 +401,38 @@ class _MyInfoPageState extends State<MyInfoPage> {
                             ),
                             child: const Text(
                               '내 정보 수정',
+                              style: TextStyle(color: Color(0xFF0A4EB7)),
+                            ),
+                          ),
+                        ),
+                        
+                        const SizedBox(height: 16),
+
+                        // 알림 설정 버튼
+                        Center(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const NotificationSettingsScreen(),
+                                ),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+                              side: const BorderSide(color: Color(0xFF0A4EB7), width: 2),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            icon: const Icon(Icons.notifications, color: Color(0xFF0A4EB7)),
+                            label: const Text(
+                              '알림 설정',
                               style: TextStyle(color: Color(0xFF0A4EB7)),
                             ),
                           ),
