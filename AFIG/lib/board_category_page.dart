@@ -210,7 +210,12 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
                   ? _buildEmptyState()
                   : ListView.builder(
                       controller: _scrollController,
-                      padding: const EdgeInsets.all(18),
+                      padding: EdgeInsets.only(
+                        left: 18,
+                        right: 18,
+                        top: 18,
+                        bottom: 18 + MediaQuery.of(context).padding.bottom,
+                      ),
                       itemCount: _posts.length + (_hasMore ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index == _posts.length) {

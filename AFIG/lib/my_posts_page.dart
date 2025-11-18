@@ -97,7 +97,12 @@ class _MyPostsPageState extends State<MyPostsPage> {
                 ? _buildEmptyState()
                 : ListView.builder(
                     controller: _scrollController,
-                    padding: const EdgeInsets.all(18),
+                    padding: EdgeInsets.only(
+                      left: 18,
+                      right: 18,
+                      top: 18,
+                      bottom: 18 + MediaQuery.of(context).padding.bottom,
+                    ),
                     itemCount: _posts.length,
                     itemBuilder: (context, index) {
                       return Padding(
