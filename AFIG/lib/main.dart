@@ -11,7 +11,6 @@ import 'my_info_page.dart';
 import 'search_page.dart';
 import 'utils/storage.dart'; // 통합 스토리지
 import 'splash_screen.dart'; // 스플래시 화면 추가
-import 'services/background_token_service.dart'; // 백그라운드 서비스
 import 'package:firebase_core/firebase_core.dart'; // Firebase 핵심
 import 'package:firebase_messaging/firebase_messaging.dart'; // FCM
 import 'services/fcm_service.dart'; // FCM 서비스
@@ -28,6 +27,8 @@ const String loginEndpoint = '/login';
 const String attendanceEndpoint = '/attendance';
 // NavigatorKey (FCM 딥링킹용)
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+// ChatTabKey (채팅 목록 새로고침용)
+final GlobalKey<ChatTabState> chatTabKey = GlobalKey<ChatTabState>();
 
 // 백그라운드 메시지 핸들러 (Top-level 함수)
 @pragma('vm:entry-point')
@@ -296,70 +297,12 @@ void _navigateToPostWithContext(int postId, Map<String, dynamic> data) {
   });
 }
 
-// 카테고리를 거쳐서 게시글로 이동 - 더 이상 사용하지 않음
-// (참고용으로 남겨둠)
-void _navigateThroughCategoryOld(String categoryId, int postId) {
-  // 카테고리 ID를 BoardCategory로 변환
-  BoardCategory? category;
-  switch (categoryId) {
-    case '1':
-    case 'free':
-      category = BoardCategory.free;
-      break;
-    case '2':
-    case 'market':
-      category = BoardCategory.market;
-      break;
-    case '3':
-    case 'info':
-      category = BoardCategory.info;
-      break;
-    case '4':
-    case 'hobby':
-      category = BoardCategory.hobby;
-      break;
-    default:
-      print('⚠️ [Main] 알 수 없는 카테고리 ID: $categoryId');
-  }
-  
-  if (category != null) {
-    // 카테고리 페이지로 이동
-    navigatorKey.currentState!.push(
-      MaterialPageRoute(
-        builder: (_) => BoardCategoryPage(category: category!),
-      ),
-    ).then((_) {
-      // 카테고리 페이지가 렌더링된 후 게시글로 이동
-      Future.delayed(const Duration(milliseconds: 50), () {
-        navigatorKey.currentState!.push(
-          MaterialPageRoute(
-            settings: RouteSettings(
-              name: '/post_detail',
-              arguments: {'postId': postId},
-            ),
-            builder: (_) => PostDetailPage(postId: postId),
-          ),
-        );
-      });
-    });
-  } else {
-    // 카테고리를 알 수 없으면 바로 게시글로 이동
-    navigatorKey.currentState!.push(
-      MaterialPageRoute(
-        settings: RouteSettings(
-          name: '/post_detail',
-          arguments: {'postId': postId},
-        ),
-        builder: (_) => PostDetailPage(postId: postId),
-      ),
-    );
-  }
-}
 
 // 채팅방으로 올바른 경로로 이동 (채팅 탭 → 채팅방)
 void _navigateToChatWithContext(int chatRoomId, String roomTitle) {
   // 🔍 Navigator의 현재 라우트 확인 (백그라운드에서도 작동)
   bool isAlreadyInSameChatRoom = false;
+  GlobalKey<ChatRoomPageState>? chatRoomKey;
   
   navigatorKey.currentState?.popUntil((route) {
     // 최상위 라우트를 확인
@@ -368,16 +311,19 @@ void _navigateToChatWithContext(int chatRoomId, String roomTitle) {
       if (args is Map && args['roomId'] == chatRoomId) {
         print('✅ [Main] 이미 같은 채팅방 화면 감지 - roomId: $chatRoomId');
         isAlreadyInSameChatRoom = true;
+        // GlobalKey가 있으면 저장
+        if (args['key'] is GlobalKey<ChatRoomPageState>) {
+          chatRoomKey = args['key'] as GlobalKey<ChatRoomPageState>;
+        }
       }
     }
     return true; // popUntil을 중단하지 않고 모든 라우트 확인만 함
   });
   
   if (isAlreadyInSameChatRoom) {
-    print('✅ [Main] 같은 채팅방에서 알림 수신 - 네비게이션 스킵 (포그라운드 복귀만 처리)');
-    // 이미 같은 채팅방에 있으면 아무것도 하지 않음
-    // ChatRoomPage의 didChangeAppLifecycleState에서 포그라운드 복귀 시
-    // 자동으로 소켓 재연결 및 읽음 처리됨
+    print('✅ [Main] 같은 채팅방에서 알림 수신 - 새로고침만 수행');
+    // 이미 같은 채팅방에 있으면 새로고침만 수행
+    chatRoomKey?.currentState?.refreshMessages();
     return;
   }
   
@@ -391,13 +337,19 @@ void _navigateToChatWithContext(int chatRoomId, String roomTitle) {
   
   // 2단계: 약간의 딜레이 후 채팅방으로 이동
   Future.delayed(const Duration(milliseconds: 100), () {
+    final chatRoomKey = GlobalKey<ChatRoomPageState>();
+    
     navigatorKey.currentState!.push(
       MaterialPageRoute(
         settings: RouteSettings(
           name: '/chat_room',
-          arguments: {'roomId': chatRoomId},
+          arguments: {
+            'roomId': chatRoomId,
+            'key': chatRoomKey,
+          },
         ),
         builder: (_) => ChatRoomPage(
+          key: chatRoomKey,
           roomId: chatRoomId,
           roomTitle: roomTitle,
         ),
@@ -405,9 +357,8 @@ void _navigateToChatWithContext(int chatRoomId, String roomTitle) {
     ).then((shouldRefresh) {
       // 채팅방에서 나올 때 채팅 목록 새로고침
       if (shouldRefresh == true) {
-        print('🔄 [Main] 채팅방에서 나옴 - 채팅 목록 새로고침 트리거');
-        // ChatTab에게 새로고침 신호 보내기
-        // (ChatTab에서 처리할 수 있도록 이벤트 발생)
+        print('🔄 [Main] 채팅방에서 나옴 - 채팅 목록 새로고침 실행');
+        chatTabKey.currentState?.refreshChatList();
       }
     });
   });
@@ -935,7 +886,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       const HomeTab(), // 외부 파일에서 import
       const TimetableTab(), // 시간표 탭
       const BoardTab(), // 게시판 탭
-      const ChatTab(), // 채팅 탭
+      ChatTab(key: chatTabKey), // 채팅 탭 (GlobalKey 적용)
     ];
 
     return Scaffold(

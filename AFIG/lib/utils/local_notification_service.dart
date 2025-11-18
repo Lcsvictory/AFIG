@@ -1,5 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/material.dart';
 import 'dart:convert';
+// import 'dart:typed_data';
 
 class LocalNotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
@@ -18,8 +20,6 @@ class LocalNotificationService {
     Function(Map<String, dynamic>)? onTap,
   }) async {
     try {
-      print('🔔 [로컬 알림] 초기화 시작...');
-
       // 콜백 함수 저장
       onNotificationTap = onTap;
 
@@ -34,7 +34,6 @@ class LocalNotificationService {
         requestBadgePermission: true,
         requestSoundPermission: true,
         onDidReceiveLocalNotification: (id, title, body, payload) {
-          print('🔔 [iOS] 로컬 알림 수신: $title - $body');
           if (payload != null && onNotificationTap != null) {
             final data = decodePayload(payload);
             onNotificationTap!(data);
@@ -52,12 +51,9 @@ class LocalNotificationService {
       await _notificationsPlugin.initialize(
         initSettings,
         onDidReceiveNotificationResponse: (NotificationResponse response) {
-          print('🔔 [알림 클릭] Payload: ${response.payload}');
-          
           // 알림 클릭 시 페이로드 파싱하여 콜백 호출
           if (response.payload != null && onNotificationTap != null) {
             final data = decodePayload(response.payload!);
-            print('🔔 [알림 클릭] 파싱된 데이터: $data');
             onNotificationTap!(data);
           }
         },
@@ -66,35 +62,60 @@ class LocalNotificationService {
       // Android 알림 채널 생성
       await _createAndroidNotificationChannel();
 
-      print('✅ [로컬 알림] 초기화 완료');
+      // Android 13+ 런타임 알림 권한 요청
+      await _requestNotificationPermission();
     } catch (e) {
       print('❌ [로컬 알림] 초기화 실패: $e');
+    }
+  }
+
+  // Android 13+ 런타임 알림 권한 요청
+  static Future<void> _requestNotificationPermission() async {
+    try {
+      final androidPlugin = _notificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      
+      if (androidPlugin != null) {
+        final granted = await androidPlugin.areNotificationsEnabled();
+        
+        if (granted == false) {
+          await androidPlugin.requestNotificationsPermission();
+        }
+      }
+    } catch (e) {
+      print('❌ [알림 권한] 권한 확인/요청 실패: $e');
     }
   }
 
   // 2. Android 알림 채널 생성
   static Future<void> _createAndroidNotificationChannel() async {
     try {
+      final androidPlugin = _notificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+
+      if (androidPlugin == null) {
+        return;
+      }
+
+      // 새 채널 생성
       final AndroidNotificationChannel channel = AndroidNotificationChannel(
         channelId,
         channelName,
         description: channelDescription,
-        importance: Importance.max,
+        importance: Importance.max, // 최대 중요도
         enableVibration: true,
         enableLights: true,
-        sound: const RawResourceAndroidNotificationSound('notification'),
-        playSound: true,
+        ledColor: const Color.fromARGB(255, 255, 0, 0),
+        // vibrationPattern: Int64List.fromList([0, 500, 200, 500]), // 진동 패턴
         showBadge: true,
+        playSound: true,
       );
 
-      await _notificationsPlugin
-          .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
-          ?.createNotificationChannel(channel);
-
-      print('✅ [로컬 알림] Android 채널 생성 완료');
+      await androidPlugin.createNotificationChannel(channel);
     } catch (e) {
-      print('❌ [로컬 알림] 채널 생성 실패: $e');
+      print('❌ [알림 채널] 생성 실패: $e');
     }
   }
 
@@ -106,11 +127,26 @@ class LocalNotificationService {
     int id = 0,
   }) async {
     try {
-      print('🔔 [로컬 알림] 표시 중: $title - $body');
-      print('🔍 [디버그] title: "$title"');
-      print('🔍 [디버그] body: "$body"');
-      print('🔍 [디버그] data: $data');
-      print('🔍 [디버그] id: $id');
+      // Android 권한 확인
+      final androidPlugin = _notificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      
+      if (androidPlugin != null) {
+        final granted = await androidPlugin.areNotificationsEnabled();
+        
+        if (granted == false) {
+          return;
+        }
+
+        // 채널 상태 재확인
+        final channels = await androidPlugin.getNotificationChannels();
+        final channelExists = channels?.any((ch) => ch.id == channelId) ?? false;
+        
+        if (!channelExists) {
+          await _createAndroidNotificationChannel();
+        }
+      }
 
       // Android 알림 세부 설정
       final AndroidNotificationDetails androidDetails =
@@ -137,6 +173,12 @@ class LocalNotificationService {
         ),
         // 아이콘 설정
         icon: '@mipmap/ic_launcher',
+        // 추가: 타임스탬프
+        when: DateTime.now().millisecondsSinceEpoch,
+        usesChronometer: false,
+        // 추가: 그룹화 방지
+        groupKey: null,
+        setAsGroupSummary: false,
       );
 
       // iOS 알림 세부 설정
@@ -161,11 +203,8 @@ class LocalNotificationService {
         notificationDetails,
         payload: _encodePayload(data),
       );
-
-      print('✅ [로컬 알림] 표시 완료');
     } catch (e) {
       print('❌ [로컬 알림] 표시 실패: $e');
-      print('❌ [로컬 알림] 스택 트레이스: ${StackTrace.current}');
     }
   }
 
@@ -173,7 +212,6 @@ class LocalNotificationService {
   static Future<void> cancelNotification(int id) async {
     try {
       await _notificationsPlugin.cancel(id);
-      print('✅ [로컬 알림] 알림 #$id 취소 완료');
     } catch (e) {
       print('❌ [로컬 알림] 알림 취소 실패: $e');
     }
@@ -183,7 +221,6 @@ class LocalNotificationService {
   static Future<void> cancelAllNotifications() async {
     try {
       await _notificationsPlugin.cancelAll();
-      print('✅ [로컬 알림] 모든 알림 취소 완료');
     } catch (e) {
       print('❌ [로컬 알림] 모든 알림 취소 실패: $e');
     }

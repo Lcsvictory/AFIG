@@ -9,10 +9,10 @@ class ChatTab extends StatefulWidget {
   const ChatTab({super.key});
 
   @override
-  State<ChatTab> createState() => _ChatTabState();
+  State<ChatTab> createState() => ChatTabState();
 }
 
-class _ChatTabState extends State<ChatTab> {
+class ChatTabState extends State<ChatTab> {
   final String _baseUrl = 'http://lcsvictory.cloud:5250';
   
   List<ChatRoom> _chatRooms = [];
@@ -22,6 +22,11 @@ class _ChatTabState extends State<ChatTab> {
   void initState() {
     super.initState();
     _loadChatRooms();
+  }
+
+  // Public 새로고침 메서드 (외부에서 호출 가능)
+  Future<void> refreshChatList() async {
+    await _loadChatRooms();
   }
 
   // 채팅방 목록 로드
@@ -112,6 +117,7 @@ class _ChatTabState extends State<ChatTab> {
         
         // 채팅방에서 돌아오면 무조건 목록 새로고침
         _loadChatRooms();
+        print("채팅방에 돌아왔음. 반드시 새로고침이 수행되어야함.");
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),

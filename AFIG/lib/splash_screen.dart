@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'utils/storage.dart';
-import 'services/background_token_service.dart';
+// import 'services/background_token_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});

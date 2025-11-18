@@ -936,9 +936,26 @@ class _PostDetailPageState extends State<PostDetailPage> with WidgetsBindingObse
         final json = jsonDecode(utf8.decode(response.bodyBytes));
         final rooms = json['rooms'] as List<dynamic>;
 
-        // 2. 같은 partnerId를 가진 채팅방 찾기
-        final existingRoom = rooms.firstWhere(
-          (room) => room['partner_id'] == partnerId,
+        // 2. 같은 partnerId, postId, commentId를 모두 가진 채팅방 찾기
+        print('🔍 채팅방 검색 중...');
+        print('  - 찾는 조건: partner_id=$partnerId, post_id=$postId, comment_id=$commentId');
+        print('  - 전체 채팅방 수: ${rooms.length}');
+        
+        final existingRoom = rooms.cast<Map<String, dynamic>?>().firstWhere(
+          (room) {
+            if (room == null) return false;
+            
+            final matchPartnerId = room['partner_id'] == partnerId;
+            final matchPostId = room['post_id'] == postId;
+            // commentId는 null일 수 있으므로 둘 다 null이거나 값이 같아야 함
+            final matchCommentId = (room['comment_id'] == null && commentId == null) ||
+                                   (room['comment_id'] == commentId);
+            
+            print('  - 방 ${room['id']}: partner_id=${room['partner_id']}, post_id=${room['post_id']}, comment_id=${room['comment_id']}');
+            print('    매칭: partner=$matchPartnerId, post=$matchPostId, comment=$matchCommentId');
+            
+            return matchPartnerId && matchPostId && matchCommentId;
+          },
           orElse: () => null,
         );
 
@@ -961,7 +978,7 @@ class _PostDetailPageState extends State<PostDetailPage> with WidgetsBindingObse
           }
         } else {
           // 기존 채팅방이 없으면 임시 채팅방으로 이동
-          print('📝 기존 채팅방 없음 - 임시 채팅방 생성');
+          print('📝 일치하는 채팅방 없음 - 임시 채팅방 생성');
           if (mounted) {
             Navigator.push(
               context,

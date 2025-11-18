@@ -2,9 +2,9 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import '../utils/storage.dart';
-import '../utils/local_notification_service.dart';
-import '../post_detail_page.dart';
-import '../chat_room_page.dart';
+// import '../utils/local_notification_service.dart';
+// import '../post_detail_page.dart';
+// import '../chat_room_page.dart';
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';
 
@@ -113,144 +113,144 @@ class FCMService {
 
   // 4. 알림 탭 처리 (백그라운드 → 포그라운드, 또는 앱 종료 상태)
   // RemoteMessage 또는 Map<String, dynamic> 둘 다 처리
-  static void _handleNotificationTap(dynamic messageOrData) {
-    print('👆 [알림 탭] 호출됨');
-    
-    Map<String, dynamic> data;
-    
-    if (messageOrData is RemoteMessage) {
-      // FCM에서 직접 호출된 경우
-      print('👆 [알림 탭] RemoteMessage 데이터: ${messageOrData.data}');
-      data = messageOrData.data;
-    } else if (messageOrData is Map<String, dynamic>) {
-      // LocalNotificationService 콜백에서 호출된 경우
-      print('👆 [알림 탭] Map 데이터: $messageOrData');
-      data = messageOrData;
-    } else {
-      print('❌ [알림 탭] 알 수 없는 데이터 타입');
-      return;
-    }
-    
-    // 알림 읽음 처리
-    final notificationId = data['notification_id'];
-    if (notificationId != null) {
-      _markNotificationAsRead(notificationId.toString());
-    }
-    
-    // 위젯 트리가 완전히 빌드될 때까지 대기
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // 추가 딜레이로 안정성 확보
-      Future.delayed(const Duration(milliseconds: 300), () {
-        _navigateByNotificationType(data);
-      });
-    });
-  }
+  // static void _handleNotificationTap(dynamic messageOrData) {
+  //   print('👆 [알림 탭] 호출됨');
+  //
+  //   Map<String, dynamic> data;
+  //
+  //   if (messageOrData is RemoteMessage) {
+  //     // FCM에서 직접 호출된 경우
+  //     print('👆 [알림 탭] RemoteMessage 데이터: ${messageOrData.data}');
+  //     data = messageOrData.data;
+  //   } else if (messageOrData is Map<String, dynamic>) {
+  //     // LocalNotificationService 콜백에서 호출된 경우
+  //     print('👆 [알림 탭] Map 데이터: $messageOrData');
+  //     data = messageOrData;
+  //   } else {
+  //     print('❌ [알림 탭] 알 수 없는 데이터 타입');
+  //     return;
+  //   }
+  //
+  //   // 알림 읽음 처리
+  //   final notificationId = data['notification_id'];
+  //   if (notificationId != null) {
+  //     _markNotificationAsRead(notificationId.toString());
+  //   }
+  //
+  //   // 위젯 트리가 완전히 빌드될 때까지 대기
+  //   WidgetsBinding.instance.addPostFrameCallback((_) {
+  //     // 추가 딜레이로 안정성 확보
+  //     Future.delayed(const Duration(milliseconds: 300), () {
+  //       _navigateByNotificationType(data);
+  //     });
+  //   });
+  // }
 
   // 알림 데이터에 따라 화면 이동
-  static void _navigateByNotificationType(Map<String, dynamic> data) {
-    print('🧭 [네비게이션] 시작 - 데이터: $data');
-    
-    // navigatorKey가 null이거나 currentState가 null인 경우
-    if (navigatorKey == null) {
-      print('❌ [네비게이션] navigatorKey가 null입니다');
-      return;
-    }
-    
-    if (navigatorKey!.currentState == null) {
-      print('❌ [네비게이션] currentState가 null입니다');
-      return;
-    }
-    
-    final type = data['type'];
-    print('🧭 [네비게이션] 타입: $type');
-
-    switch (type) {
-      case 'post_comment':
-      case 'comment_reply':
-        final postId = data['post_id'];
-        if (postId != null) {
-          print('📍 [네비게이션] 게시글 상세로 이동: $postId');
-          
-          // 🔍 현재 화면이 같은 게시글인지 확인
-          final currentContext = navigatorKey!.currentContext;
-          if (currentContext != null) {
-            final currentRoute = ModalRoute.of(currentContext);
-            if (currentRoute?.settings.name == '/post_detail') {
-              final currentArgs = currentRoute?.settings.arguments;
-              if (currentArgs is Map && currentArgs['postId'] == int.parse(postId.toString())) {
-                print('✅ [네비게이션] 이미 같은 게시글 화면 - 새로고침 트리거');
-                // 같은 화면이면 새로고침만 수행 (PostDetailPage에서 처리)
-                return;
-              }
-            }
-          }
-          
-          try {
-            navigatorKey!.currentState!.push(
-              MaterialPageRoute(
-                settings: RouteSettings(
-                  name: '/post_detail',
-                  arguments: {'postId': int.parse(postId.toString())},
-                ),
-                builder: (_) => PostDetailPage(postId: int.parse(postId.toString())),
-              ),
-            );
-            print('✅ [네비게이션] 게시글 이동 성공');
-          } catch (e) {
-            print('❌ [네비게이션] 게시글 이동 실패: $e');
-          }
-        } else {
-          print('⚠️ [네비게이션] post_id가 없습니다');
-        }
-        break;
-
-      case 'chat_message':
-        final chatRoomId = data['chat_room_id'];
-        final roomTitle = data['room_title'] ?? '채팅방';
-        if (chatRoomId != null) {
-          print('📍 [네비게이션] 채팅방으로 이동: $chatRoomId (제목: $roomTitle)');
-          
-          // 🔍 현재 화면이 같은 채팅방인지 확인
-          final currentContext = navigatorKey!.currentContext;
-          if (currentContext != null) {
-            final currentRoute = ModalRoute.of(currentContext);
-            if (currentRoute?.settings.name == '/chat_room') {
-              final currentArgs = currentRoute?.settings.arguments;
-              if (currentArgs is Map && currentArgs['roomId'] == int.parse(chatRoomId.toString())) {
-                print('✅ [네비게이션] 이미 같은 채팅방 화면 - 스킵 (웹소켓이 실시간 업데이트 처리)');
-                // 이미 같은 채팅방에 있으면 아무것도 하지 않음
-                // 웹소켓이 실시간으로 메시지를 업데이트하므로 새로고침 불필요
-                return;
-              }
-            }
-          }
-          
-          try {
-            navigatorKey!.currentState!.push(
-              MaterialPageRoute(
-                settings: RouteSettings(
-                  name: '/chat_room',
-                  arguments: {'roomId': int.parse(chatRoomId.toString())},
-                ),
-                builder: (_) => ChatRoomPage(
-                  roomId: int.parse(chatRoomId.toString()),
-                  roomTitle: roomTitle.toString(),
-                ),
-              ),
-            );
-            print('✅ [네비게이션] 채팅방 이동 성공');
-          } catch (e) {
-            print('❌ [네비게이션] 채팅방 이동 실패: $e');
-          }
-        } else {
-          print('⚠️ [네비게이션] chat_room_id가 없습니다');
-        }
-        break;
-
-      default:
-        print('⚠️ [네비게이션] 알 수 없는 타입: $type');
-    }
-  }
+  // static void _navigateByNotificationType(Map<String, dynamic> data) {
+  //   print('🧭 [네비게이션] 시작 - 데이터: $data');
+  //
+  //   // navigatorKey가 null이거나 currentState가 null인 경우
+  //   if (navigatorKey == null) {
+  //     print('❌ [네비게이션] navigatorKey가 null입니다');
+  //     return;
+  //   }
+  //
+  //   if (navigatorKey!.currentState == null) {
+  //     print('❌ [네비게이션] currentState가 null입니다');
+  //     return;
+  //   }
+  //
+  //   final type = data['type'];
+  //   print('🧭 [네비게이션] 타입: $type');
+  //
+  //   switch (type) {
+  //     case 'post_comment':
+  //     case 'comment_reply':
+  //       final postId = data['post_id'];
+  //       if (postId != null) {
+  //         print('📍 [네비게이션] 게시글 상세로 이동: $postId');
+  //
+  //         // 🔍 현재 화면이 같은 게시글인지 확인
+  //         final currentContext = navigatorKey!.currentContext;
+  //         if (currentContext != null) {
+  //           final currentRoute = ModalRoute.of(currentContext);
+  //           if (currentRoute?.settings.name == '/post_detail') {
+  //             final currentArgs = currentRoute?.settings.arguments;
+  //             if (currentArgs is Map && currentArgs['postId'] == int.parse(postId.toString())) {
+  //               print('✅ [네비게이션] 이미 같은 게시글 화면 - 새로고침 트리거');
+  //               // 같은 화면이면 새로고침만 수행 (PostDetailPage에서 처리)
+  //               return;
+  //             }
+  //           }
+  //         }
+  //
+  //         try {
+  //           navigatorKey!.currentState!.push(
+  //             MaterialPageRoute(
+  //               settings: RouteSettings(
+  //                 name: '/post_detail',
+  //                 arguments: {'postId': int.parse(postId.toString())},
+  //               ),
+  //               builder: (_) => PostDetailPage(postId: int.parse(postId.toString())),
+  //             ),
+  //           );
+  //           print('✅ [네비게이션] 게시글 이동 성공');
+  //         } catch (e) {
+  //           print('❌ [네비게이션] 게시글 이동 실패: $e');
+  //         }
+  //       } else {
+  //         print('⚠️ [네비게이션] post_id가 없습니다');
+  //       }
+  //       break;
+  //
+  //     case 'chat_message':
+  //       final chatRoomId = data['chat_room_id'];
+  //       final roomTitle = data['room_title'] ?? '채팅방';
+  //       if (chatRoomId != null) {
+  //         print('📍 [네비게이션] 채팅방으로 이동: $chatRoomId (제목: $roomTitle)');
+  //
+  //         // 🔍 현재 화면이 같은 채팅방인지 확인
+  //         final currentContext = navigatorKey!.currentContext;
+  //         if (currentContext != null) {
+  //           final currentRoute = ModalRoute.of(currentContext);
+  //           if (currentRoute?.settings.name == '/chat_room') {
+  //             final currentArgs = currentRoute?.settings.arguments;
+  //             if (currentArgs is Map && currentArgs['roomId'] == int.parse(chatRoomId.toString())) {
+  //               print('✅ [네비게이션] 이미 같은 채팅방 화면 - 스킵 (웹소켓이 실시간 업데이트 처리)');
+  //               // 이미 같은 채팅방에 있으면 아무것도 하지 않음
+  //               // 웹소켓이 실시간으로 메시지를 업데이트하므로 새로고침 불필요
+  //               return;
+  //             }
+  //           }
+  //         }
+  //
+  //         try {
+  //           navigatorKey!.currentState!.push(
+  //             MaterialPageRoute(
+  //               settings: RouteSettings(
+  //                 name: '/chat_room',
+  //                 arguments: {'roomId': int.parse(chatRoomId.toString())},
+  //               ),
+  //               builder: (_) => ChatRoomPage(
+  //                 roomId: int.parse(chatRoomId.toString()),
+  //                 roomTitle: roomTitle.toString(),
+  //               ),
+  //             ),
+  //           );
+  //           print('✅ [네비게이션] 채팅방 이동 성공');
+  //         } catch (e) {
+  //           print('❌ [네비게이션] 채팅방 이동 실패: $e');
+  //         }
+  //       } else {
+  //         print('⚠️ [네비게이션] chat_room_id가 없습니다');
+  //       }
+  //       break;
+  //
+  //     default:
+  //       print('⚠️ [네비게이션] 알 수 없는 타입: $type');
+  //   }
+  // }
 
   // FCM 서비스에 NavigatorKey 설정
   static void setNavigatorKey(GlobalKey<NavigatorState> key) {
@@ -301,35 +301,35 @@ class FCMService {
   }
 
   // 6. 알림 읽음 처리
-  static Future<void> _markNotificationAsRead(String notificationId) async {
-    try {
-      final accessToken = await secureStorage.read(key: accessTokenKey);
-      if (accessToken == null) {
-        print('⚠️ [FCM] 알림 읽음 - Access Token 없음');
-        return;
-      }
-
-      print('📤 [FCM] 알림 ID $notificationId 읽음 처리 시작');
-
-      final response = await _dio.put(
-        '$baseUrl/notifications/$notificationId/read',
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $accessToken',
-            'Content-Type': 'application/json',
-          },
-        ),
-      ).timeout(const Duration(seconds: 5));
-
-      if (response.statusCode == 200) {
-        print('✅ [FCM] 알림 ID $notificationId 읽음 처리 완료');
-      } else {
-        print('❌ [FCM] 알림 읽음 처리 실패: ${response.statusCode}');
-      }
-    } on DioException catch (e) {
-      print('❌ [FCM] 알림 읽음 처리 실패: $e');
-    } catch (e) {
-      print('❌ [FCM] 알림 읽음 처리 오류: $e');
-    }
-  }
+  // static Future<void> _markNotificationAsRead(String notificationId) async {
+  //   try {
+  //     final accessToken = await secureStorage.read(key: accessTokenKey);
+  //     if (accessToken == null) {
+  //       print('⚠️ [FCM] 알림 읽음 - Access Token 없음');
+  //       return;
+  //     }
+  //
+  //     print('📤 [FCM] 알림 ID $notificationId 읽음 처리 시작');
+  //
+  //     final response = await _dio.put(
+  //       '$baseUrl/notifications/$notificationId/read',
+  //       options: Options(
+  //         headers: {
+  //           'Authorization': 'Bearer $accessToken',
+  //           'Content-Type': 'application/json',
+  //         },
+  //       ),
+  //     ).timeout(const Duration(seconds: 5));
+  //
+  //     if (response.statusCode == 200) {
+  //       print('✅ [FCM] 알림 ID $notificationId 읽음 처리 완료');
+  //     } else {
+  //       print('❌ [FCM] 알림 읽음 처리 실패: ${response.statusCode}');
+  //     }
+  //   } on DioException catch (e) {
+  //     print('❌ [FCM] 알림 읽음 처리 실패: $e');
+  //   } catch (e) {
+  //     print('❌ [FCM] 알림 읽음 처리 오류: $e');
+  //   }
+  // }
 }

@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'utils/storage.dart'; // 통합 스토리지
-import 'services/background_token_service.dart'; // 백그라운드 서비스
-import 'services/fcm_service.dart'; // FCM 서비스
+// import 'services/background_token_service.dart'; // 백그라운드 서비스
+// import 'services/fcm_service.dart'; // FCM 서비스
 import 'screens/notification_settings_screen.dart'; // 알림 설정 화면
 
 const String baseUrl = 'http://lcsvictory.cloud:5250';

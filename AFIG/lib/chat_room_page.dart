@@ -24,10 +24,10 @@ class ChatRoomPage extends StatefulWidget {
   });
 
   @override
-  State<ChatRoomPage> createState() => _ChatRoomPageState();
+  State<ChatRoomPage> createState() => ChatRoomPageState();
 }
 
-class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver {
+class ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver {
   final String _baseUrl = 'http://lcsvictory.cloud:5250';
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
@@ -77,6 +77,13 @@ class _ChatRoomPageState extends State<ChatRoomPage> with WidgetsBindingObserver
     _scrollController.dispose();
     _disconnectSocket();
     super.dispose();
+  }
+
+  // Public refresh 메서드 (외부에서 호출 가능)
+  Future<void> refreshMessages() async {
+    print('🔄 [채팅방] 외부에서 새로고침 요청');
+    await _loadMessages();
+    await _markAsRead();
   }
 
   // 앱 생명주기 변화 감지
