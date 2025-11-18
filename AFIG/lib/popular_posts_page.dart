@@ -18,7 +18,7 @@ class _PopularPostsPageState extends State<PopularPostsPage> {
   List<Post> _posts = [];
   bool _isLoading = false;
   bool _hasMore = true;
-  int _currentPage = 1;
+  int? _lastCursor; // 마지막 게시글 ID (커서)
   final int _pageSize = 20;
 
   @override
@@ -51,7 +51,7 @@ class _PopularPostsPageState extends State<PopularPostsPage> {
     setState(() {
       _isLoading = true;
       if (refresh) {
-        _currentPage = 1;
+        _lastCursor = null;
         _posts.clear();
         _hasMore = true;
       }
@@ -66,9 +66,16 @@ class _PopularPostsPageState extends State<PopularPostsPage> {
         return;
       }
 
-      final serverUrl = 'http://lcsvictory.cloud:5250/boards/popular'
-          '?page=$_currentPage&limit=$_pageSize';
-      
+      // 커서 기반 페이지네이션
+      String serverUrl = 'http://lcsvictory.cloud:5250/boards/popular?limit=$_pageSize';
+
+      if (_lastCursor != null) {
+        serverUrl += '&cursor=$_lastCursor';
+      }
+
+      print('📡 [인기글 API 요청] $serverUrl');
+      print('   커서: ${_lastCursor ?? "없음 (첫 페이지)"}');
+
       final response = await http.get(
         Uri.parse(serverUrl),
         headers: {
@@ -80,7 +87,9 @@ class _PopularPostsPageState extends State<PopularPostsPage> {
       if (response.statusCode == 200) {
         final List<dynamic> postsJson = jsonDecode(utf8.decode(response.bodyBytes));
         final newPosts = postsJson.map((json) => Post.fromJson(json)).toList();
-        
+
+        print('✅ [인기글 로드 완료] ${newPosts.length}개 게시글 로드');
+
         if (mounted) {
           setState(() {
             if (refresh) {
@@ -88,6 +97,13 @@ class _PopularPostsPageState extends State<PopularPostsPage> {
             } else {
               _posts.addAll(newPosts);
             }
+
+            // 다음 페이지를 위한 커서 업데이트 (마지막 게시글 ID)
+            if (newPosts.isNotEmpty) {
+              _lastCursor = newPosts.last.id;
+              print('📌 [커서 업데이트] 다음 커서: $_lastCursor');
+            }
+
             _hasMore = newPosts.length >= _pageSize;
           });
         }
@@ -103,9 +119,8 @@ class _PopularPostsPageState extends State<PopularPostsPage> {
     }
   }
 
-  // 더 많은 게시글 로드
+  // 더 많은 게시글 로드 (무한 스크롤)
   Future<void> _loadMorePosts() async {
-    _currentPage++;
     await _loadPosts();
   }
 
@@ -209,6 +224,13 @@ class _PopularPostsPageState extends State<PopularPostsPage> {
                   ),
                 ),
                 const Spacer(),
+                const Icon(Icons.visibility_outlined, size: 14, color: Colors.black54), // 조회수 아이콘
+                const SizedBox(width: 4),
+                Text(
+                  '${post.viewCount}',
+                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                ),
+                const SizedBox(width: 12),
                 const Icon(Icons.thumb_up_outlined, size: 14, color: Colors.black54), // 16 -> 14
                 const SizedBox(width: 4),
                 Text(

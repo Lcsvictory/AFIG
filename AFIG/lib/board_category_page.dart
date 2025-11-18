@@ -27,7 +27,7 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
   SortOption _sortOption = SortOption.latest;
   bool _isLoading = false;
   bool _hasMore = true;
-  int _currentPage = 1;
+  int? _lastCursor; // 마지막 게시글 ID (커서)
   final int _pageSize = 20;
 
   @override
@@ -60,7 +60,7 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
     setState(() {
       _isLoading = true;
       if (refresh) {
-        _currentPage = 1;
+        _lastCursor = null;
         _posts.clear();
         _hasMore = true;
       }
@@ -75,9 +75,18 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
         return;
       }
 
-      final serverUrl = 'http://lcsvictory.cloud:5250/boards/${widget.category.value}/posts'
-          '?sort=${_sortOption.value}&page=$_currentPage&limit=$_pageSize';
-      
+      // 커서 기반 페이지네이션 (cursor = 마지막 게시글 ID)
+      String serverUrl = 'http://lcsvictory.cloud:5250/boards/${widget.category.value}/posts'
+          '?sort=${_sortOption.value}&limit=$_pageSize';
+
+      if (_lastCursor != null) {
+        serverUrl += '&cursor=$_lastCursor';
+      }
+
+      print('📡 [API 요청] $serverUrl');
+      print('   정렬: ${_sortOption.displayName} (${_sortOption.value})');
+      print('   커서: ${_lastCursor ?? "없음 (첫 페이지)"}');
+
       final response = await http.get(
         Uri.parse(serverUrl),
         headers: {
@@ -89,7 +98,31 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
       if (response.statusCode == 200) {
         final List<dynamic> postsJson = jsonDecode(utf8.decode(response.bodyBytes));
         final newPosts = postsJson.map((json) => Post.fromJson(json)).toList();
-        
+
+        print('✅ [로드 완료] ${newPosts.length}개 게시글 로드 (정렬: ${_sortOption.displayName})');
+
+        // 모든 게시글 정보 출력
+        for (int i = 0; i < newPosts.length; i++) {
+          final post = newPosts[i];
+          print('   ${i + 1}번째: "${post.title}"');
+          print('      조회: ${post.viewCount}, 좋아요: ${post.likeCount}, 댓글: ${post.commentCount}');
+        }
+
+        // 정렬 기준별 검증
+        if (_sortOption == SortOption.views && newPosts.length > 1) {
+          bool isSorted = true;
+          for (int i = 0; i < newPosts.length - 1; i++) {
+            if (newPosts[i].viewCount < newPosts[i + 1].viewCount) {
+              isSorted = false;
+              print('⚠️ [정렬 오류] 조회순 정렬이 잘못됨: ${newPosts[i].viewCount} < ${newPosts[i + 1].viewCount}');
+              break;
+            }
+          }
+          if (isSorted) {
+            print('✅ [정렬 확인] 조회순 정렬 정상');
+          }
+        }
+
         if (mounted) {
           setState(() {
             if (refresh) {
@@ -97,6 +130,13 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
             } else {
               _posts.addAll(newPosts);
             }
+
+            // 다음 페이지를 위한 커서 업데이트 (마지막 게시글 ID)
+            if (newPosts.isNotEmpty) {
+              _lastCursor = newPosts.last.id;
+              print('📌 [커서 업데이트] 다음 커서: $_lastCursor');
+            }
+
             _hasMore = newPosts.length >= _pageSize;
           });
         }
@@ -112,17 +152,20 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
     }
   }
 
-  // 더 많은 게시글 로드
+  // 더 많은 게시글 로드 (무한 스크롤)
   Future<void> _loadMorePosts() async {
-    _currentPage++;
     await _loadPosts();
   }
 
   // 정렬 옵션 변경
   void _changeSortOption(SortOption? option) {
     if (option != null && option != _sortOption) {
+      print('🔄 [정렬 변경] ${_sortOption.displayName} → ${option.displayName}');
       setState(() {
         _sortOption = option;
+        _lastCursor = null; // 커서 초기화
+        _posts.clear();
+        _hasMore = true;
       });
       _loadPosts(refresh: true);
     }
@@ -283,6 +326,13 @@ class _BoardCategoryPageState extends State<BoardCategoryPage> {
                   ),
                 ),
                 const Spacer(),
+                const Icon(Icons.visibility_outlined, size: 16, color: Colors.black54),
+                const SizedBox(width: 4),
+                Text(
+                  '${post.viewCount}',
+                  style: const TextStyle(fontSize: 13, color: Colors.black54),
+                ),
+                const SizedBox(width: 12),
                 const Icon(Icons.thumb_up_outlined, size: 16, color: Colors.black54),
                 const SizedBox(width: 4),
                 Text(

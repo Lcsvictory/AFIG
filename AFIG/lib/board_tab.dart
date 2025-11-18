@@ -390,6 +390,13 @@ class _BoardTabState extends State<BoardTab> {
                   ),
                 ),
                 const Spacer(),
+                const Icon(Icons.visibility_outlined, size: 14, color: Colors.black54), // 조회수 아이콘
+                const SizedBox(width: 4),
+                Text(
+                  '${post.viewCount}',
+                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                ),
+                const SizedBox(width: 12),
                 const Icon(Icons.thumb_up_outlined, size: 14, color: Colors.black54), // 16 -> 14
                 const SizedBox(width: 4),
                 Text(

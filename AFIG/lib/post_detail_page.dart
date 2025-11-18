@@ -1078,6 +1078,26 @@ class _PostDetailPageState extends State<PostDetailPage> with WidgetsBindingObse
 
   // 댓글 삭제
   Future<void> _deleteComment(int commentId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('댓글 삭제'),
+        content: const Text('정말 삭제하시겠습니까?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
     try {
       final accessToken = await secureStorage.read(key: accessTokenKey);
       if (accessToken == null) return;
@@ -1092,9 +1112,20 @@ class _PostDetailPageState extends State<PostDetailPage> with WidgetsBindingObse
 
       if (response.statusCode == 200) {
         _loadPostDetail(); // 새로고침
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('댓글이 삭제되었습니다')),
+          );
+        }
       }
     } catch (e) {
       print('댓글 삭제 에러: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('삭제 실패: $e')),
+        );
+      }
     }
   }
 
