@@ -582,7 +582,7 @@ class _QrInfoPageState extends State<QrInfoPage> {
         foregroundColor: Colors.black87,
       ),
       body: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+        padding: EdgeInsets.fromLTRB(24, 8, 24, 24 + MediaQuery.of(context).padding.bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
