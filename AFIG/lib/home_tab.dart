@@ -692,7 +692,7 @@ class _HomeTabState extends State<HomeTab> {
             Text(_nextLecture!.schedule, style: const TextStyle(fontSize: 15)),
           ],
         ),
-        const SizedBox(height: 2),
+        // const SizedBox(height: 1),
         Text(
           _nextLecture!.name,
           style: const TextStyle(
@@ -700,7 +700,7 @@ class _HomeTabState extends State<HomeTab> {
             fontSize: 17,
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 1),
         // 과제 설명
         if (_nextLecture!.nearestAssignment?.description != null && _nextLecture!.nearestAssignment!.description.isNotEmpty)
           Text(

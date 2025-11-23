@@ -936,13 +936,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
               // 시간표 탭(인덱스 1)일 때만 연필 아이콘 표시
               if (_currentIndex == 1)
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, color: Colors.black87, size: 26),
-                  onPressed: () {
-                    // TODO: 학기 변경 기능
-                  },
-                  splashRadius: 22,
-                ),
+                // IconButton(
+                //   icon: const Icon(Icons.edit_outlined, color: Colors.black87, size: 26),
+                //   onPressed: () {
+                //     // TODO: 학기 변경 기능
+                //   },
+                //   splashRadius: 22,
+                // ),
               // 게시판 탭(인덱스 2)일 때만 검색 아이콘 표시
               if (_currentIndex == 2)
                 IconButton(
