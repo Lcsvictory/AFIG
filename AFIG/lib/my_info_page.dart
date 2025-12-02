@@ -203,9 +203,11 @@ class _MyInfoPageState extends State<MyInfoPage> {
       final accessToken = await secureStorage.read(key: accessTokenKey);
       final refreshToken = await secureStorage.read(key: refreshTokenKey);
       final studentNumber = await secureStorage.read(key: studentNumberKey);
+      final deviceToken = await secureStorage.read(key: 'fcm_token'); // FCM 토큰
       
       print('🔓 로그아웃 시작 - 사용자: $studentNumber');
       print('🗑️ [LOGOUT-DEBUG] 삭제할 토큰: $accessToken');
+      print('🗑️ [LOGOUT-DEBUG] FCM 토큰: ${deviceToken != null ? '${deviceToken.substring(0, 20)}...' : 'NULL'}');
       
       if (accessToken != null && refreshToken != null) {
         await http.post(
@@ -217,6 +219,7 @@ class _MyInfoPageState extends State<MyInfoPage> {
           body: jsonEncode({
             'access_token': accessToken,   // body에도 access_token 포함
             'refresh_token': refreshToken, // body에 refresh_token 포함
+            'device_token': deviceToken,   // FCM 토큰 (서버에서 fcm_tokens 테이블에서 삭제)
           }),
         );
       }
@@ -227,9 +230,6 @@ class _MyInfoPageState extends State<MyInfoPage> {
       // 2. 백그라운드 토큰 갱신 서비스 중지
       // await BackgroundTokenService.stop();
       
-      // ✅ FCM 토큰 해제
-      //await FCMService.unregisterToken();
-      
       // 3. 로컬 저장소에 저장된 모든 정보 삭제
       print('🗑️ [LOGOUT-DEBUG] 토큰 및 로그인 정보 삭제 시작...');
       
@@ -238,6 +238,7 @@ class _MyInfoPageState extends State<MyInfoPage> {
       await secureStorage.delete(key: studentNumberKey);
       await secureStorage.delete(key: savedUsernameKey);
       await secureStorage.delete(key: savedPasswordKey);
+      await secureStorage.delete(key: 'fcm_token'); // FCM 토큰도 삭제
       
       // 삭제 후 확인
       final checkToken = await secureStorage.read(key: accessTokenKey);
