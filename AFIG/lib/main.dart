@@ -37,6 +37,15 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   print('📩 [백그라운드] FCM 메시지 처리: ${message.notification?.title}');
   print('📩 [백그라운드] 데이터: ${message.data}');
   
+  // 🚨 force_logout 타입 처리 (다른 기기에서 로그인됨)
+  if (message.data['type'] == 'force_logout') {
+    print('🚨 [백그라운드] force_logout 메시지 수신 - 토큰 삭제');
+    // 백그라운드에서는 토큰만 삭제 (UI 처리는 앱 재시작 시 splash_screen에서)
+    await secureStorage.deleteAll();
+    print('✅ [백그라운드] 모든 토큰 삭제 완료');
+    return; // 강제 로그아웃 메시지는 알림 표시하지 않음
+  }
+  
   // 백그라운드에서도 알림 채널을 사용할 수 있도록 LocalNotificationService 초기화
   // 단, 콜백은 설정하지 않음 (백그라운드에서는 FCM이 자동으로 알림 표시)
   try {
@@ -85,6 +94,14 @@ void main() async {
       print('📬 [Main] notification: ${message.notification?.toMap()}');
       print('📬 [Main] data: ${message.data}');
       print('📬 [Main] data type: ${message.data['type']}');  // 타입 확인
+      
+      // 🚨 force_logout 타입 처리 (다른 기기에서 로그인됨)
+      if (message.data['type'] == 'force_logout') {
+        print('🚨🚨🚨 [Main] force_logout 메시지 수신!');
+        final reason = message.data['reason'] ?? '다른 기기에서 로그인되었습니다.';
+        FCMService.handleForceLogout(reason);  // FCMService의 함수 호출
+        return; // 강제 로그아웃 메시지는 일반 알림으로 표시하지 않음
+      }
       
       // LocalNotificationService를 통해 알림 표시
       if (message.notification != null) {

@@ -17,6 +17,68 @@ class FCMService {
   static Future<void> handleBackgroundMessage(RemoteMessage message) async {
     print('📩 [백그라운드] 메시지 수신: ${message.notification?.title}');
     print('📩 [백그라운드] 데이터: ${message.data}');
+    
+    // 🚨 force_logout 타입은 main.dart의 백그라운드 핸들러에서 먼저 처리됨
+    if (message.data['type'] == 'force_logout') {
+      print('🚨 [FCM] force_logout 메시지 - 이미 처리됨');
+      return;
+    }
+  }
+  
+  // 🚨 강제 로그아웃 처리 (다른 기기에서 로그인 시)
+  static Future<void> handleForceLogout(String reason) async {
+    print('🚨 [FCM] 강제 로그아웃 처리 시작...');
+    print('🚨 [FCM] 사유: $reason');
+    
+    try {
+      // 1. 로컬 저장소의 모든 토큰 및 로그인 정보 삭제
+      await secureStorage.delete(key: accessTokenKey);
+      await secureStorage.delete(key: refreshTokenKey);
+      await secureStorage.delete(key: studentNumberKey);
+      await secureStorage.delete(key: savedUsernameKey);
+      await secureStorage.delete(key: savedPasswordKey);
+      await secureStorage.delete(key: 'fcm_token');
+      
+      print('✅ [FCM] 모든 토큰 및 로그인 정보 삭제 완료');
+      
+      // 2. 로그인 화면으로 이동 (navigatorKey 사용)
+      if (navigatorKey?.currentState != null) {
+        // 다이얼로그 표시 후 로그인 화면 이동
+        final context = navigatorKey!.currentContext;
+        if (context != null) {
+          showDialog(
+            context: context,
+            barrierDismissible: false,
+            builder: (ctx) => AlertDialog(
+              title: const Text('세션 종료'),
+              content: Text(reason),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    navigatorKey!.currentState!.pushNamedAndRemoveUntil(
+                      '/login',
+                      (route) => false,
+                    );
+                  },
+                  child: const Text('확인'),
+                ),
+              ],
+            ),
+          );
+        } else {
+          // context가 없으면 바로 로그인 화면으로
+          navigatorKey!.currentState!.pushNamedAndRemoveUntil(
+            '/login',
+            (route) => false,
+          );
+        }
+      } else {
+        print('⚠️ [FCM] NavigatorKey가 없음 - 앱 재시작 시 로그인 화면으로 이동됨');
+      }
+    } catch (e) {
+      print('❌ [FCM] 강제 로그아웃 처리 실패: $e');
+    }
   }
 
   // 1. FCM 초기화 및 권한 요청
