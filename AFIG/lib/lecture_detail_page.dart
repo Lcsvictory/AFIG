@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'models/timetable_models.dart';
 import 'utils/storage.dart';
 import 'assignment_submit_page.dart';
@@ -671,6 +672,30 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
 
   Future<void> _downloadMaterial(CourseMaterial material) async {
     try {
+      // Android 저장소 권한 확인 및 요청
+      if (Platform.isAndroid) {
+        final status = await Permission.storage.status;
+        if (!status.isGranted) {
+          final result = await Permission.storage.request();
+          if (!result.isGranted) {
+            // Android 13+ 에서는 미디어 권한도 확인
+            final mediaStatus = await Permission.manageExternalStorage.status;
+            if (!mediaStatus.isGranted) {
+              final mediaResult = await Permission.manageExternalStorage.request();
+              if (!mediaResult.isGranted) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('저장소 권한이 필요합니다. 설정에서 권한을 허용해주세요.')),
+                  );
+                  await openAppSettings();
+                }
+                return;
+              }
+            }
+          }
+        }
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('다운로드 중...')),
       );
@@ -693,7 +718,14 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
       }
 
       final dio = Dio();
-      final filePath = '${directory.path}/${material.filename}';
+      
+      // 파일명에서 경로 구분자(\ 또는 /) 제거하고 순수 파일명만 추출
+      String safeFilename = material.filename
+          .replaceAll('\\', '/')  // Windows 경로 구분자를 Unix 스타일로 변환
+          .split('/')              // 경로 분리
+          .last;                    // 마지막 부분(순수 파일명)만 추출
+      
+      final filePath = '${directory.path}/$safeFilename';
       
       final downloadUrl = '$_baseUrl/student/materials/${material.id}/download';
       print('다운로드 시작: $downloadUrl');
@@ -712,7 +744,7 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('다운로드 완료\n위치: ${directory.path}/${material.filename}'),
+            content: Text('다운로드 완료\n위치: ${directory.path}/$safeFilename'),
             duration: const Duration(seconds: 3),
           ),
         );
@@ -824,6 +856,30 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
   // 제출된 파일 다운로드
   Future<void> _downloadSubmissionFile(SubmissionFile file) async {
     try {
+      // Android 저장소 권한 확인 및 요청
+      if (Platform.isAndroid) {
+        final status = await Permission.storage.status;
+        if (!status.isGranted) {
+          final result = await Permission.storage.request();
+          if (!result.isGranted) {
+            // Android 13+ 에서는 미디어 권한도 확인
+            final mediaStatus = await Permission.manageExternalStorage.status;
+            if (!mediaStatus.isGranted) {
+              final mediaResult = await Permission.manageExternalStorage.request();
+              if (!mediaResult.isGranted) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('저장소 권한이 필요합니다. 설정에서 권한을 허용해주세요.')),
+                  );
+                  await openAppSettings();
+                }
+                return;
+              }
+            }
+          }
+        }
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('다운로드 중...')),
       );
@@ -846,7 +902,14 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
       }
 
       final dio = Dio();
-      final filePath = '${directory.path}/${file.filename}';
+      
+      // 파일명에서 경로 구분자(\ 또는 /) 제거하고 순수 파일명만 추출
+      String safeFilename = file.filename
+          .replaceAll('\\', '/')  // Windows 경로 구분자를 Unix 스타일로 변환
+          .split('/')              // 경로 분리
+          .last;                    // 마지막 부분(순수 파일명)만 추출
+      
+      final filePath = '${directory.path}/$safeFilename';
       
       print('제출 파일 다운로드 시작: ${file.fileUrl}');
       print('저장 경로: $filePath');
@@ -863,7 +926,7 @@ class _LectureDetailPageState extends State<LectureDetailPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('다운로드 완료\n위치: ${directory.path}/${file.filename}'),
+            content: Text('다운로드 완료\n위치: ${directory.path}/$safeFilename'),
             duration: const Duration(seconds: 3),
           ),
         );

@@ -6,6 +6,8 @@
         android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
+    <!-- Android 13+ 외부 저장소 전체 접근 권한 (다운로드 폴더 접근용) -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
 
     <!--  푸시알림을 위한 권한  -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -13,7 +15,8 @@
     <application
         android:label="AFIG"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:requestLegacyExternalStorage="true">
         <activity
             android:name="com.itc.AFIG.MainActivity"
             android:exported="true"
