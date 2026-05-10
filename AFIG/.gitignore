@@ -17,6 +17,7 @@ Desktop.ini
 # Miscellaneous
 *.class
 *.lock
+!pubspec.lock
 *.log
 *.pyc
 *.swp
@@ -125,6 +126,19 @@ coverage/
 
 # Symbols
 app.*.symbols
+
+# Local assistant/editor state
+.claude/
+.continue/
+
+# Accidentally copied Git internals
+AFIG/
+
+# Local config and secrets
+*.env
+.env.*
+**/google-services.json
+**/GoogleService-Info.plist
 
 # Exceptions to above rules.
 !**/ios/**/default.mode1v3

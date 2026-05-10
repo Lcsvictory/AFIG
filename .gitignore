@@ -1,4 +1,45 @@
+# Project notes generated during local experiments
 AFIG/AUTO_LOGIN_IMPLEMENTATION.md
 AFIG/QA_TEST_SCENARIOS.md
 AFIG/TEST_REPORT_GUIDE.md
-AFIG/.claude/*
+
+# Local assistant/editor state
+AFIG/.claude/
+AFIG/.continue/
+
+# Accidentally copied Git internals
+AFIG/AFIG/
+
+# Flutter/Dart
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/build/
+**/coverage/
+
+# Keep Flutter app dependency locks tracked
+!AFIG/pubspec.lock
+
+# IDE and OS files
+**/.idea/
+**/.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+
+# Local config and secrets
+*.env
+.env.*
+**/local.properties
+**/key.properties
+*.jks
+*.keystore
+**/google-services.json
+**/GoogleService-Info.plist
