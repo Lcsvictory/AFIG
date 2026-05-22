@@ -1,13 +1,13 @@
 # AFIG
 
-AFIG는 인하공업전문대학 학생 생활 기능을 연습용으로 구현한 Flutter 프로젝트입니다.
+AFIG는 인하공전 학교 생활과 커뮤니티를 결합한 올인원 앱입니다. 
 
 
 ## 프로젝트 개요
 
 - 플랫폼: Flutter
 - 언어: Dart
-- 주요 연동: Firebase Cloud Messaging, gemini image API
+- 주요 연동: Firebase Cloud Messaging, ~~gemini image API~~(2025.06 ~ 중단)
   
 ## 주요 기능
 
@@ -19,26 +19,37 @@ AFIG는 인하공업전문대학 학생 생활 기능을 연습용으로 구현�
 - 학교 공지, 식단, 검색
 - FCM 푸시 알림 및 알림 히스토리
 
-## 디렉터리 구조
+## 랜딩페이지
+<img width="256" height="512" alt="Screenshot_20260522_122217" src="https://github.com/user-attachments/assets/0ab3b2a0-458b-472b-b51e-2912ca7e2e02" />
 
-```text
-.
-├── AFIG/
-│   ├── lib/                 # Flutter 앱 소스
-│   │   ├── models/          # 화면 간 공유 모델
-│   │   ├── screens/         # 독립 화면
-│   │   ├── services/        # FCM 등 외부 연동 서비스
-│   │   └── utils/           # 저장소, 쿠키, 알림 유틸
-│   ├── assets/              # 앱 이미지 리소스
-│   ├── android/             # Android 플랫폼 코드
-│   ├── ios/                 # iOS 플랫폼 코드
-│   ├── web/                 # Web 플랫폼 코드
-│   ├── windows/             # Windows 플랫폼 코드
-│   ├── linux/               # Linux 플랫폼 코드
-│   ├── macos/               # macOS 플랫폼 코드
-│   └── test/                # 테스트 코드
-└── README.md
-```
+## 메인페이지
+<img width="256" height="512" alt="Screenshot_20260522_122021" src="https://github.com/user-attachments/assets/a4839777-8932-4423-bf2d-f708fe23cb9b" />
+
+QR출석, 식단 확인, 공지사항 확인 등 다양한 기능이 있습니다.
+
+## 시간표페이지
+<img width="256" height="512" alt="Screenshot_20260522_123213" src="https://github.com/user-attachments/assets/21c9ae7a-9fad-425e-ad2a-4592d246e9cf" />
+<img width="256" height="512" alt="Screenshot_20260522_123150" src="https://github.com/user-attachments/assets/718a7848-dccf-4352-b577-7f98ebd470eb" />
+
+시간표를 확인할 수 있고, 현재 수강한 과목과, 졸업학점까지 몇학점이 필요한지 확인할 수 있습니다. 
+과제를 확인하고 제출, 수정도 가능합니다.
+
+## 게시판
+<img width="256" height="512" alt="Screenshot_20260522_122031" src="https://github.com/user-attachments/assets/1e16996c-cb46-4164-9649-7df98a0f1405" />
+<img width="256" height="512" alt="Screenshot_20260522_122149" src="https://github.com/user-attachments/assets/36543074-c6be-45f8-8b64-0067993fc334" />
+
+사진 첨부, 태그 기능도 지원합니다. 
+
+## 쪽지
+<img width="256" height="512" alt="Screenshot_20260522_122035" src="https://github.com/user-attachments/assets/6f2471df-e0fd-4609-b4d6-e56d672d1bab" />
+
+일대일 대화가 가능합니다.
+
+
+
+
+
+
 
 ## 실행 방법
 
